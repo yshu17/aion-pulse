@@ -21,7 +21,7 @@ export interface ItemSources {
   dropNamed: number;    // how many of them the card can list (the technical records left out): the full list's length
   recipes: Recipe[];    // the recipes that make it
   usedIn: number;       // how many recipes need it
-  vendors: (NpcRef & { kind: string })[];
+  vendors: (NpcRef & { kind: string; map_id: string })[]; // map_id: a zone it stands in, "" unknown
 }
 
 const DROPS_SHOWN = 8;
@@ -44,7 +44,7 @@ export async function itemSources(all: All, itemId: number): Promise<ItemSources
   const [ids, used, sold, recipes] = await Promise.all([
     droppers(all, itemId),
     all("SELECT count(DISTINCT recipe_id) AS n FROM recipe_part WHERE item_id = ?", [itemId]),
-    all("SELECT v.npc_id, v.kind, coalesce(n.name, '') AS name FROM vendor_item v LEFT JOIN npc n ON n.id = v.npc_id "
+    all("SELECT v.npc_id, v.kind, coalesce(n.name, '') AS name, (SELECT min(z.map_id) FROM npc_zone z WHERE z.npc_id = v.npc_id) AS map_id FROM vendor_item v LEFT JOIN npc n ON n.id = v.npc_id "
       + "WHERE v.item_id = ? ORDER BY n.name, v.npc_id", [itemId]),
     recipesFor(all, String(itemId)),
   ]);
@@ -60,7 +60,7 @@ export async function itemSources(all: All, itemId: number): Promise<ItemSources
     dropNamed: Number(count?.n ?? 0),
     recipes,
     usedIn: Number(used[0]?.n ?? 0),
-    vendors: sold.map((r) => ({ id: String(r.npc_id), name: String(r.name || r.npc_id), kind: String(r.kind) })),
+    vendors: sold.map((r) => ({ id: String(r.npc_id), name: String(r.name || r.npc_id), kind: String(r.kind), map_id: String(r.map_id ?? "") })),
   };
 }
 

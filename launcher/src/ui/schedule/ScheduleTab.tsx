@@ -180,6 +180,7 @@ export function ScheduleTab({ schedule }: { schedule: Schedule }) {
   const hidden = schedule.hiddenCount;
   return (
     <main className="sch" ref={root}>
+      {schedule.noBase && <div className="sch-nobase" role="note">Базового расписания этого сервера пока нет: здесь только твои события и откаты.</div>}
       <div className="sch-bar">
         <button className="sch-nav" aria-label="Назад" onClick={() => setOffset(offset - 1)}><IconLeft /></button>
         <button className="sch-nav" aria-label="Вперёд" onClick={() => setOffset(offset + 1)}><IconRight /></button>

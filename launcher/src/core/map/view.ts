@@ -121,3 +121,13 @@ export function nearby(store: PoiStore, zone: string, gx: number, gy: number, si
 export function zonesOfSide(zones: Record<string, Zone>, side: string): Zone[] {
   return Object.values(zones).filter((z) => z.side === "" || z.side === side).sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }
+
+/** Which tags of a size can be drawn at the spots without lying over each other: the first come first. */
+export function tagsThatFit(spots: [number, number][], width: number, height: number): boolean[] {
+  const placed: [number, number][] = [];
+  return spots.map(([x, y]) => {
+    if (placed.some(([px, py]) => Math.abs(px - x) < width && Math.abs(py - y) < height)) return false;
+    placed.push([x, y]);
+    return true;
+  });
+}

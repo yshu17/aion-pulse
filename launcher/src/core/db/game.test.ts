@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { questNames, questsOf, recipe, recipesFor, recipesUsing, vendorItems } from "./game";
+import { questNames, questsOf, recipe, recipeExtra, recipesFor, recipesUsing, recipeRowsUsing, vendorItems } from "./game";
 import type { All } from "./npcPoints";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
@@ -53,6 +53,11 @@ describe("quests, recipes and vendors from pulse.db", () => {
     ]);
     expect((await recipesFor(all, "901")).map((r) => r.id)).toEqual(["155000078"]);
     expect((await recipesUsing(all, "907")).map((r) => r.id)).toEqual(["155000078"]);
+    // the light list of the item's card: no parts read
+    expect(await recipeRowsUsing(all, "907")).toEqual([{ id: "155000078", name: "Древний меч", profession: "weaponsmith", level: 10, race: "pc_light" }]);
+    // a recipe the client leaves unnamed takes its product's name
+    await all("UPDATE recipe SET name = '' WHERE id = 155000078");
+    expect((await recipeRowsUsing(all, "907"))[0].name).toBe("Древний меч");
     expect(await recipe(all, "1")).toBeNull();
   });
 
@@ -61,5 +66,29 @@ describe("quests, recipes and vendors from pulse.db", () => {
       { id: "901", name: "Древний меч", grade: "unique", icon: "icon_sword", kind: "abyss_trade_info" },
       { id: "902", name: "Железо", grade: "common", icon: "icon_ore", kind: "trade_info" },
     ]);
+  });
+});
+
+describe("a recipe's lucky results and its scroll", () => {
+  const filled = async () => {
+    const all = sample();
+    await all("INSERT INTO item (id, name, name_key, grade, level) VALUES (100200209, 'Сияющий меч', 'сияющий меч', 'unique', 10), "
+      + "(152200078, 'Рецепт: Древний меч', 'рецепт: древний меч', 'rare', 33), (500, 'Рецепт: Щит', 'рецепт: щит', 'rare', 5), (501, 'Рецепт: Щит', 'рецепт: щит', 'rare', 5) RETURNING id");
+    await all("INSERT INTO npc (id, name, name_key, faction, source) VALUES ('d', 'Тёмный', 'темный', 'Асмодиане', 'client'), ('l', 'Светлый', 'светлый', 'Элийцы', 'client') RETURNING id");
+    await all("INSERT INTO vendor_item VALUES ('l', 500, 'trade_info'), ('d', 501, 'trade_info') RETURNING item_id");
+    await all("INSERT INTO recipe VALUES (155005001, 'Щит', 'щит', NULL, 1, 'armorsmith', 1, 'pc_dark', NULL) RETURNING id");
+    return all;
+  };
+
+  it("names the lucky results and finds the scroll by its number", async () => {
+    const extra = await recipeExtra(await filled(), "155000078");
+    expect(extra.crit.map((i) => [i.id, i.name, i.grade])).toEqual([["100200209", "Сияющий меч", "unique"]]);
+    expect(extra.scroll).toMatchObject({ id: "152200078", name: "Рецепт: Древний меч", level: 33 });
+  });
+
+  it("takes the scroll of the recipe's side when the number does not match", async () => {
+    const all = await filled();
+    expect((await recipeExtra(all, "155005001")).scroll?.id).toBe("501");
+    expect(await recipeExtra(all, "1")).toEqual({ crit: [], scroll: null });
   });
 });

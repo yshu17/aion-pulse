@@ -38,7 +38,8 @@ CREATE TABLE npc (
   point_count INTEGER NOT NULL DEFAULT 0,  -- the NPC's points in npc_point (its aliases' too): the same count the map shows
   drop_count INTEGER NOT NULL DEFAULT 0,
   drops BLOB,                    -- the item ids it drops (the knowledge base's list) in the card's order, packed (see below)
-  profile TEXT                   -- the rest of the card as JSON: stats, kb_locations, kb_url, kb_status, trade_tabs …
+  profile TEXT,                  -- the rest of the card as JSON: stats, kb_locations, kb_url, kb_status, trade_tabs …
+  world_drops BLOB               -- Legacy: the shared «Мировой дроп» list of legacy.aiondb.ru, packed as drops
 );
 CREATE INDEX npc_name_key ON npc (name_key);
 CREATE INDEX npc_listed ON npc (listed, service);
@@ -163,6 +164,7 @@ CREATE TABLE vendor_item (
   npc_id TEXT NOT NULL,
   item_id INTEGER NOT NULL,
   kind TEXT NOT NULL             -- trade_info | abyss_trade_info | extra_currency_trade_info | trade_in_trade_info | coupon_trade_info
+                                 -- | site_trade (Legacy: a shop of legacy.aiondb.ru the client has no list of)
 );
 CREATE INDEX vendor_item_npc ON vendor_item (npc_id);
 CREATE INDEX vendor_item_item ON vendor_item (item_id);

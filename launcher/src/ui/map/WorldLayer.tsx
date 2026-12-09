@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import atreaJson from "../../../../data/maps/world/site/atrea.json?raw";
 import worldJson from "../../../../data/maps/world/world.json?raw";
+import { zoneShown } from "../../core/settings/server";
+import { currentServer } from "../serverChoice";
 import { mapNames } from "../data";
 import { pictureUrl, useMapsEpoch } from "./mapData";
 
@@ -19,6 +21,8 @@ interface WorldZone {
 }
 interface Region { title: string; image: string; size: [number, number]; zones: WorldZone[] }
 export const world = JSON.parse(worldJson) as { globe: { size: [number, number]; parts: GlobePart[] }; regions: Record<string, Region> };
+// a zone this window's server does not have (Sarpan and Tiamaranta on Legacy) is not offered on the world map
+for (const r of Object.values(world.regions)) r.zones = r.zones.filter((z) => !z.map_id || zoneShown(currentServer, z.map_id));
 
 interface AtreaImage { file: string; x: number; y: number; width: number; height: number; region?: string; emblem?: boolean }
 const atrea = JSON.parse(atreaJson) as {

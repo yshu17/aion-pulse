@@ -8,10 +8,11 @@ import { normalize } from "../../core/chat/matcher";
 import { cluster, Poi } from "../../core/map/poi";
 import {
   centreOn, clampView, fitView, fitZoom, gameAt, iconSize, labelLevels, MAX_ZOOM, nearby, Near, shownTypes, toScreen,
-  toGame, View, ZOOM_STEP, zonesOfSide, zoomAt, BIG_TYPES, ICON_SCALE,
+  toGame, View, ZOOM_STEP, zonesOfSide, zoomAt, BIG_TYPES, ICON_SCALE, tagsThatFit,
 } from "../../core/map/view";
 import { FILTER_GROUPS, SIDES, toImage, Zone } from "../../core/map/zones";
-import { nearestPoint, spawnAreas, SpawnPoint, Spawns } from "../../core/map/spawns";
+import { dotAt, nearestPoint, npcMarks, spawnGroups, SpawnPoint, Spawns, type NpcMark } from "../../core/map/spawns";
+import { CANVAS_FROM, NpcDots, type Circle } from "./NpcDots";
 import { metresText, plural } from "../../core/text";
 import { Glide } from "../fx";
 import { IconCart, IconChevron, IconClose, IconFilter, IconLeft, IconFit, IconMessage, IconMinus, IconNavigate, IconPlus, IconReset, IconSearch, IconTarget, IconUser } from "../icons";
@@ -26,11 +27,16 @@ import { questNote } from "../../core/db/poiLinks";
 import { usePoiLinks } from "./usePoiLinks";
 import { regionOf, world, WorldLayer, zoneTitle } from "./WorldLayer";
 import "./map.css";
+import { SideBadge, SideTag, sideOfZone, useSidePrefs, useSides, ZoneBadge } from "../SideBadge";
+import { sideLabel, traderSide, type Side } from "../../core/db/side";
 
 const DEFAULT_ZONE = "220070000"; // Келькмарос
 const SPLIT_ZOOM = (MAX_ZOOM / ZOOM_STEP) * 0.999; // the last two zoom levels: every point its own icon, no counts
 const PLACE_ICON_PX = 26; // the sky-blue cross of the chat's place (and your mark)
 const FLY_MS = 260;
+const MERCHANTS = new Set(FILTER_GROUPS.merchants[1]);
+const TAG_ZOOM = 2; // merchants get their side's tag from this many times the whole zone's zoom: closer in, there is room
+const TAG_WIDTH = { short: 40, full: 80 }; // px, the widest tag («Асмо», «Асмодиане»)
 const FILTER_ICON: Record<string, string> = { rifts: "tunnel" }; // the group's icon in «Фильтры»: the Silentera tunnel for the rifts
 const ZOOM_MS = 170;
 
@@ -38,6 +44,8 @@ type Selected = { kind: "poi"; poi: Poi } | { kind: "area"; x: number; y: number
 type Match = { kind: "poi"; poi: Poi } | { kind: "area"; x: number; y: number; text: string };
 /** The blue spawn area drawn around each point of a found NPC, in game metres (the client gives no spawn radius). */
 const SPAWN_RADIUS_M = 110;
+/** Points of an NPC closer than this join one zone (user 09.12: 110 m). */
+const ZONE_REACH_M = 110;
 const MARKS_KEY = "pulse.map.marks";
 const MARK_NAME = "Метка";
 
@@ -175,6 +183,15 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
     if (!target) return;
     if (target.type === "npc") { showNpc(target.npc, target.name, target.map_id, target.at, target.points); return; }
     if (target.type === "zone") { setSelected(null); setNpcFocus(null); goToZone(target.map_id); return; }
+    if (target.type === "gather") { // a resource of the database: its zone, its spots on, the view on one of them
+      setSelected(null);
+      setNpcFocus(null);
+      if (!goToZone(target.map_id)) return;
+      if (target.layer !== null) setLayer(target.layer);
+      setGatherShown(target.nodes);
+      pendingPlace.current = { map_id: target.map_id, x: target.at[0], y: target.at[1] };
+      return;
+    }
     setShownPlace(target);
     setSelected(null);
     setNpcFocus(null);
@@ -191,7 +208,14 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
   // --- the mouse: drag, wheel, double click --------------------------------------------------------------------
   const drag = useRef<{ x: number; y: number; view: View; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [mouse, setMouse] = useState<[number, number] | null>(null);
+  // the coordinates under the pointer are written straight into their box: a state would redraw the whole map on every move
+  const coords = useRef<HTMLDivElement>(null);
+  const showCoords = (g: [number, number] | null) => {
+    const el = coords.current;
+    if (!el) return;
+    el.hidden = !g;
+    if (g) el.textContent = `x ${Math.round(g[0])} · y ${Math.round(g[1])}`;
+  };
   const local = (e: { clientX: number; clientY: number }) => {
     const r = box.current!.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top] as [number, number];
@@ -203,7 +227,8 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
     drag.current = { x: e.clientX, y: e.clientY, view, moved: false };
   };
   const onPointerMove = (e: React.PointerEvent) => {
-    if (zone && view) setMouse(gameAt(view, zone, ...local(e)));
+    if (zone && view) showCoords(gameAt(view, zone, ...local(e)));
+    if (!drag.current) hover(e);
     const d = drag.current;
     if (!d || !zone || !size) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -214,6 +239,27 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
   const onPointerUp = () => {
     setTimeout(() => { drag.current = null; }, 0); // a point's click comes after this: it must still see the drag
     setDragging(false);
+  };
+  // the many points of a canvas: the dot under the pointer is found here (the icons above keep their own hover and clicks)
+  const dotUnder = (e: React.PointerEvent | React.MouseEvent) => {
+    if (!manyDots || !zone || level !== "zone" || (e.target as Element).closest("button, a, input")) return -1;
+    return dotAt(dots, ...local(e), 9);
+  };
+  const hover = (e: React.PointerEvent) => {
+    if (!manyDots) return;
+    const onButton = !!(e.target as Element).closest("button, a, input");
+    const i = onButton ? -1 : dotUnder(e);
+    if (i === hoverDot.current) return;
+    hoverDot.current = i;
+    (e.currentTarget as HTMLElement).style.cursor = i >= 0 ? "pointer" : "";
+    if (i >= 0 && npcHere) setBubble({ x: dots[i][0], y: dots[i][1] - 10, text: markName(shownMarks[i]) });
+    else if (!onButton) setBubble(null); // over an icon its own bubble stays
+  };
+  const clickDot = (e: React.MouseEvent) => {
+    if (drag.current?.moved) return;
+    const i = dotUnder(e);
+    if (i >= 0) clickMark(shownMarks[i]);
+    else if (openArea >= 0 && !(e.target as Element).closest("button, a, input")) setOpenArea(-1); // an empty place folds the opened zone back
   };
   const zoomTarget = useRef<number | null>(null);
   const zoomBy = useCallback((factor: number, sx: number, sy: number) => {
@@ -287,6 +333,17 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
       return x > -s && x < size.w + s && y > -s && y < size.h + s;
     }).sort((a, b) => rank(a[2][0]) - rank(b[2][0]));
   }, [merged, view, size, iconZoom]);
+  // the sides of merchants: of the point itself, of the database, or of a one-sided zone
+  const sides = useSides();
+  const sidePrefs = useSidePrefs();
+  const pointSide = (p: Poi): Side => (MERCHANTS.has(p.type) ? traderSide(sides, p.zone, p.name, p.side, sideOfZone(p.zone)) : "");
+  // which merchants get a tag: single icons, close enough in, never one tag over another
+  const tagged = useMemo(() => {
+    if (!zone || !size || !sidePrefs.map || iconZoom < fitZoom(zone, size.w, size.h) * TAG_ZOOM) return new Set<Poi>();
+    const single = groups.filter(([, , m]) => m.length === 1 && MERCHANTS.has(m[0].type));
+    const fits = tagsThatFit(single.map(([x, y]) => [x, y]), sidePrefs.full ? TAG_WIDTH.full : TAG_WIDTH.short, 18);
+    return new Set(single.filter((_, i) => fits[i]).map(([, , m]) => m[0]));
+  }, [zone, size, sidePrefs, iconZoom, groups]);
   const labels = useMemo(() => {
     if (!zone || !view || !size) return [];
     const levels = labelLevels(zone, iconZoom);
@@ -333,7 +390,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
       .flatMap((n) => n.points.map(([gx, gy], i) => ({ node: n, i, at: toImage(zone, gx, gy) })));
   }, [zone, gather, gatherShown]);
   const gatherPx = Math.round(Math.max(18, Math.min(28, 14 + 4 * iconZoom)) * 1.25);
-  const [bubble, setBubble] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [bubble, setBubble] = useState<{ x: number; y: number; text: string; side?: Side } | null>(null);
   // a short notice at the bottom of the map («Метка скопирована в буфер»)
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
   const noticeTimer = useRef(0);
@@ -354,6 +411,38 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
   // --- the right panel -------------------------------------------------------------------------------------------
   const placeHere = shownPlace && zone && shownPlace.map_id === zone.map_id ? shownPlace : null;
   const npcHere = npcFocus && zone && npcFocus.map_id === zone.map_id ? npcFocus : null;
+  // the areas are counted once per choice, not on every redraw (thousands of points: «Кто роняет»)
+  const npcPoints = npcHere?.points;
+  const npcAreas = useMemo(() => (npcPoints && npcPoints.length > 1 ? spawnGroups(npcPoints, SPAWN_RADIUS_M, ZONE_REACH_M) : []), [npcPoints]); // one point is a fixed NPC: no area
+  // past 10 points one pink cross per area (a click opens it), not one per point: fewer marks, less lag
+  const [openArea, setOpenArea] = useState(-1);
+  useEffect(() => { // Esc folds the opened zone back (not while typing in a field, not over the filters)
+    if (openArea < 0) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element | null)?.closest?.("input, textarea, [role=dialog]")) return;
+      setOpenArea(-1);
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [openArea]);
+  useEffect(() => setOpenArea(-1), [npcPoints]);
+  const shownMarks = useMemo((): NpcMark[] => (npcPoints ? npcMarks(npcPoints, npcAreas, openArea, npcHere?.at ?? -1) : []), [npcPoints, npcAreas, openArea, npcHere?.at]);
+  const markAt = useCallback((m: NpcMark): [number, number] => {
+    const [gx, gy] = m.kind === "point" ? npcPoints![m.i] : [npcAreas[m.g].x, npcAreas[m.g].y];
+    return toImage(zone!, gx, gy);
+  }, [npcPoints, npcAreas, zone]);
+  const manyDots = shownMarks.length > CANVAS_FROM;
+  const dots = useMemo((): [number, number][] => (manyDots && view && zone ? shownMarks.map((m) => toScreen(view, ...markAt(m))) : []), [manyDots, shownMarks, markAt, view, zone]);
+  const zoneFlags = useMemo(() => shownMarks.map((m) => m.kind === "zone"), [shownMarks]);
+  const chosenDot = shownMarks.findIndex((m) => m.kind === "point" && m.i === npcHere?.at);
+  const markName = (m: NpcMark) => (m.kind === "zone" ? `${npcHere?.name ?? ""}: ${m.count} точек
+клик — показать точки` : npcHere?.name ?? "");
+  const clickMark = (m: NpcMark) => {
+    if (m.kind === "zone") setOpenArea(m.g);
+    else focusNpcPoint(m.i);
+  };
+  const circles = useMemo((): Circle[] => (manyDots && view && zone ? npcAreas.map((a) => { const [x, y] = toScreen(view, ...toImage(zone, a.x, a.y)); return { x, y, d: a.r * 2 * Math.abs(zone.kx[0] || 1) * view.zoom }; }) : []), [manyDots, npcAreas, view, zone]);
+  const hoverDot = useRef(-1);
   const pick = (p: Poi, centre = false) => {
     setSelected({ kind: "poi", poi: p });
     if (centre) flyTo(p.x, p.y, Math.max(viewRef.current?.zoom ?? 1, 1));
@@ -491,6 +580,9 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
   };
   const zoneList = useMemo(() => zonesOfSide(zones, side), [side]);
 
+  // a native option holds text only: the side goes after the name
+  const zoneOption = (z: Zone) => { const s = sideOfZone(z.map_id); return sidePrefs.map && s ? `${z.name} · ${sideLabel(s, sidePrefs.full)}` : z.name; };
+
   const centreButton = () => {
     if (!zone || !size) return;
     if (placeHere) { const [ix, iy] = toImage(zone, placeHere.x, placeHere.y); flyTo(ix, iy); return; }
@@ -558,12 +650,12 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
         )}
         <label className="map-zone">
           <select className="field" value={zone.map_id} aria-label="Зона" onChange={(e) => openZone(e.target.value)}>
-            {!zoneList.some((z) => z.map_id === zone.map_id) && <option value={zone.map_id}>{zone.name}</option>}
+            {!zoneList.some((z) => z.map_id === zone.map_id) && <option value={zone.map_id}>{zoneOption(zone)}</option>}
             <optgroup label="Локации">
-              {zoneList.filter((z) => z.kind === "zone").map((z) => <option key={z.map_id} value={z.map_id}>{z.name}</option>)}
+              {zoneList.filter((z) => z.kind === "zone").map((z) => <option key={z.map_id} value={z.map_id}>{zoneOption(z)}</option>)}
             </optgroup>
             <optgroup label="Данжи">
-              {zoneList.filter((z) => z.kind === "instance").map((z) => <option key={z.map_id} value={z.map_id}>{z.name}</option>)}
+              {zoneList.filter((z) => z.kind === "instance").map((z) => <option key={z.map_id} value={z.map_id}>{zoneOption(z)}</option>)}
             </optgroup>
           </select>
         </label>
@@ -605,7 +697,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                       <div className="map-result-zones" role="group" aria-label={`Где: ${hit.name}`}>
                         {hit.places.map((p) => (
                           <button key={`${p.map_id}:${p.layer ?? ""}`} className={p === here ? "on" : ""} aria-current={p === here}
-                            title={plural(p.node.points.length, "точка", "точки", "точек")} onClick={() => showHit(p)}>{placeName(p)} · {p.node.points.length}</button>
+                            title={plural(p.node.points.length, "точка", "точки", "точек")} onClick={() => showHit(p)}>{placeName(p)} · {p.node.points.length}<ZoneBadge mapId={p.map_id} /></button>
                         ))}
                       </div>
                     </div>
@@ -621,12 +713,12 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                   <div key={hit.npc} className="map-result">
                     <button className="map-result-main" onClick={() => showNpc(hit.npc, hit.name, first.map_id)}>
                       <b>{hit.name}</b>
-                      <span className="muted">{zones[first.map_id]?.name ?? first.map_id} · {plural(first.count, "точка", "точки", "точек")}</span>
+                      <span className="muted">{zones[first.map_id]?.name ?? first.map_id} · {plural(first.count, "точка", "точки", "точек")}<ZoneBadge mapId={first.map_id} /></span>
                     </button>
                     {others.length > 0 && (
                       <div className="map-result-zones">
                         {others.slice(0, 3).map((z) => (
-                          <button key={z.map_id} onClick={() => showNpc(hit.npc, hit.name, z.map_id)}>{zones[z.map_id]?.name ?? z.map_id} · {z.count}</button>
+                          <button key={z.map_id} onClick={() => showNpc(hit.npc, hit.name, z.map_id)}>{zones[z.map_id]?.name ?? z.map_id} · {z.count}<ZoneBadge mapId={z.map_id} /></button>
                         ))}
                         {others.length > 3 && <span className="muted">ещё {others.length - 3}</span>}
                       </div>
@@ -679,11 +771,11 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
 
       <div className="map-body">
         <div ref={box} className={`map-view${dragging ? " dragging" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => setMouse(null)} onContextMenu={onContextMenu}>
+          onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { showCoords(null); if (hoverDot.current >= 0) { hoverDot.current = -1; setBubble(null); } }} onContextMenu={onContextMenu} onClick={clickDot}>
           <nav className="map-crumbs" aria-label="Где на карте">
             <button className={level === "world" && !region ? "on" : ""} onClick={() => { setLevel("world"); setRegion(null); }}>Атрея</button>
             {crumbRegion && <><i>/</i><button className={level === "world" ? "on" : ""} onClick={() => { setLevel("world"); setRegion(crumbRegion); }}>{world.regions[crumbRegion].title}</button></>}
-            {level === "zone" && <><i>/</i><span className="on">{crumbZone}</span></>}
+            {level === "zone" && <><i>/</i><span className="on">{crumbZone}<ZoneBadge mapId={zoneId} /></span></>}
           </nav>
           {level === "world" ? (size && <WorldLayer size={size} region={region} onRegion={setRegion}
             onZone={(z) => { if (!z.map_id) return; openZone(z.map_id); if (z.layer !== null) setLayer(z.layer); }} />) : <>
@@ -700,7 +792,8 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
             const [sx, sy] = toScreen(view, selected.x, selected.y);
             return <div className="map-area-pin" style={{ left: sx, top: sy }} aria-hidden="true"><i /></div>;
           })()}
-          {npcHere && view && size && npcHere.points.length > 1 && spawnAreas(npcHere.points, SPAWN_RADIUS_M).map((area, i) => { // one point is a fixed NPC: no area
+          {manyDots && npcHere && view && size && <NpcDots dots={dots} areas={circles} chosen={chosenDot} zones={zoneFlags} width={size.w} height={size.h} />}
+          {!manyDots && npcHere && view && size && npcAreas.map((area, i) => {
             // the NPC's spawn areas, as the game's map: one blue glow for points close together, its own for a far one
             const d = area.r * 2 * Math.abs(zone.kx[0] || 1) * view.zoom;
             const [sx, sy] = toScreen(view, ...toImage(zone, area.x, area.y));
@@ -748,7 +841,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
             return (
               <button key={members.map((m) => pointIds.get(m)).join("|")} className={`map-poi${chosen ? " chosen" : ""}`}
                 style={{ left: sx, top: sy, width: s, height: s }} aria-label={title}
-                onPointerEnter={() => setBubble({ x: sx, y: sy - s / 2, text: title })} onPointerLeave={() => setBubble(null)}
+                onPointerEnter={() => setBubble({ x: sx, y: sy - s / 2, text: title, side: members.length === 1 ? pointSide(first) : "" })} onPointerLeave={() => setBubble(null)}
                 onClick={() => {
                   if (drag.current?.moved) return;
                   if (members.length === 1) pick(first);
@@ -756,6 +849,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                 }}>
                 {src ? <img src={src} alt="" draggable={false} /> : <i />}
                 {members.length > 1 && <b className="map-count">{members.length < 100 ? members.length : "99+"}</b>}
+                {tagged.has(first) && members.length === 1 && <SideTag side={pointSide(first)} where="map" className="map-side-tag" />}
               </button>
             );
           })}
@@ -769,13 +863,18 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                 onClick={() => { if (!drag.current?.moved) showNpc(npc, name, zone.map_id, [x, y]); }} />
             );
           })}
-          {npcHere && view && npcHere.points.map(([gx, gy], i) => {
-            const [sx, sy] = toScreen(view, ...toImage(zone, gx, gy));
+          {!manyDots && npcHere && view && shownMarks.map((m) => {
+            const [sx, sy] = toScreen(view, ...markAt(m));
             if (sx < -20 || sy < -20 || sx > (size?.w ?? 0) + 20 || sy > (size?.h ?? 0) + 20) return null;
+            const chosen = m.kind === "point" && m.i === npcHere.at;
             return (
-              <button key={i} className={`map-npc${i === npcHere.at ? " chosen" : ""}`} style={{ left: sx, top: sy }}
-                aria-label={`${npcHere.name}, точка ${i + 1}`} onClick={() => { if (!drag.current?.moved) focusNpcPoint(i); }}
-                onPointerEnter={() => setBubble({ x: sx, y: sy - 10, text: npcHere.name })} onPointerLeave={() => setBubble(null)} />
+              <button key={m.kind === "point" ? `p${m.i}` : `z${m.g}`} className={`map-npc${chosen ? " chosen" : ""}${m.kind === "zone" ? " zone" : ""}`} style={{ left: sx, top: sy }}
+                aria-label={m.kind === "zone" ? `${npcHere.name}: зона, ${m.count} точек` : `${npcHere.name}, точка ${m.i + 1}`}
+                onClick={() => { if (!drag.current?.moved) clickMark(m); }}
+                onPointerEnter={() => setBubble({ x: sx, y: sy - 12, text: markName(m) })} onPointerLeave={() => setBubble(null)}>
+                {PLACE_ICON ? <img src={PLACE_ICON} alt="" draggable={false} /> : null}
+                {m.kind === "zone" && <span className="map-npc-count">{m.count}</span>}
+              </button>
             );
           })}
           {pin && placeHere && (
@@ -785,10 +884,10 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
               <b>{placeHere.label}</b>
             </div>
           )}
-          {bubble && !dragging && <div className="map-bubble" style={{ left: bubble.x, top: bubble.y }}>{bubble.text}</div>}
+          {bubble && !dragging && <div className="map-bubble" style={{ left: bubble.x, top: bubble.y }}>{bubble.text}{bubble.side && <SideTag side={bubble.side} where="map" />}</div>}
           {placeHere && <div className="map-badge"><i />Выбрана метка из чата</div>}
           {notice && <div key={notice.n} className="map-notice" role="status">{notice.text}</div>}
-          {mouse && <div className="map-coords">x {Math.round(mouse[0])} · y {Math.round(mouse[1])}</div>}
+          <div ref={coords} className="map-coords" hidden />
           <div className="map-zoom">
             <button aria-label="Приблизить (или колесо мыши)" title="Приблизить" onClick={() => size && zoomBy(ZOOM_STEP, size.w / 2, size.h / 2)}><IconPlus /></button>
             <button aria-label="Отдалить (или колесо мыши)" title="Отдалить" onClick={() => size && zoomBy(1 / ZOOM_STEP, size.w / 2, size.h / 2)}><IconMinus /></button>
@@ -811,11 +910,11 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
               <ul className="map-near">
                 {region ? world.regions[region].zones.filter((z) => z.map_id && zones[z.map_id]).map((z) => (
                   <li key={z.code}><button onClick={() => { openZone(z.map_id!); if (z.layer !== null) setLayer(z.layer); }}>
-                    <span className="t"><b>{zoneTitle(z)}</b><span>{z.layer !== null ? "Арэшурат" : world.regions[region].title}</span></span>
+                    <span className="t"><b>{zoneTitle(z)}<ZoneBadge mapId={z.map_id!} /></b><span>{z.layer !== null ? "Арэшурат" : world.regions[region].title}</span></span>
                     <IconChevron open={false} /></button></li>
                 )) : Object.entries(world.regions).map(([key, r]) => (
                   <li key={key}><button onClick={() => setRegion(key)}>
-                    <span className="t"><b>{r.title}</b><span>{r.zones.length} {r.zones.length === 3 ? "зоны" : "зон"}</span></span>
+                    <span className="t"><b>{r.title}</b><span>{plural(r.zones.length, "зона", "зоны", "зон")}</span></span>
                     <IconChevron open={false} /></button></li>
                 ))}
               </ul>
@@ -826,13 +925,13 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
           {selected?.kind === "poi" ? (
             <PointCard title={selected.poi.name || poi.typeName(selected.poi.type)} kind={poi.typeName(selected.poi.type)} icon={typeIcon(selected.poi.type)}
               coords={[selected.poi.gx, selected.poi.gy]} note={selected.poi.note} npcName={selected.poi.name} mapId={selected.poi.zone} near={near} onNear={(p) => pick(p, true)}
-              way={wayFrom(selected.poi.zone, selected.poi.name)} onWay={goWay}
+              way={wayFrom(selected.poi.zone, selected.poi.name)} onWay={goWay} side={pointSide(selected.poi)} sideOf={pointSide}
               onClose={() => setSelected(null)} onBack={placeHere ? backToPlace : null} />
           ) : selected?.kind === "area" ? (
-            <PointCard title={selected.text} kind="Район" icon={null} coords={null} note="" near={near} onNear={(p) => pick(p, true)}
+            <PointCard title={selected.text} kind="Район" icon={null} coords={null} note="" sideOf={pointSide} near={near} onNear={(p) => pick(p, true)}
               onClose={() => setSelected(null)} onBack={placeHere ? backToPlace : null} />
           ) : npcHere ? (
-            <NpcCard npc={npcHere} zone={zone} spOnly={spawns?.spOnly(npcHere.npc) ?? false} near={near} onPoint={focusNpcPoint} onNear={(p) => pick(p, true)} onClose={() => setNpcFocus(null)} />
+            <NpcCard sideOf={pointSide} npc={npcHere} zone={zone} spOnly={spawns?.spOnly(npcHere.npc) ?? false} near={near} onPoint={focusNpcPoint} onNear={(p) => pick(p, true)} onClose={() => setNpcFocus(null)} />
           ) : placeHere ? (
             <div className="map-card">
               <div className="map-card-head">
@@ -850,11 +949,11 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
               </div>
               <button className="btn primary map-near-btn" onClick={showNear}><IconNavigate /> Показать рядом</button>
               <button className="btn map-clear" onClick={clearPlace}>Убрать метку</button>
-              <NearList near={near} onNear={(p) => pick(p, true)} />
+              <NearList near={near} onNear={(p) => pick(p, true)} sideOf={pointSide} />
             </div>
           ) : (
             <div className="map-card map-hint">
-              <h2>{zone.name}</h2>
+              <h2>{zone.name}<ZoneBadge mapId={zone.map_id} /></h2>
               <p>Кликни по значку на карте или найди точку поиском — здесь появится карточка и что рядом.</p>
               <p>Ссылка «Место» в чате открывает карту на этом месте.</p>
               {waysInto(zone.map_id).length > 0 && (
@@ -863,7 +962,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                   <ul className="map-near">
                     {waysInto(zone.map_id).map((w) => (
                       <li key={`${w.from}${w.name}`}><button onClick={() => goOut(w)}>
-                        <span className="t"><b>{zones[w.from].name}</b><span>{w.name}</span></span><IconChevron open={false} />
+                        <span className="t"><b>{zones[w.from].name}<ZoneBadge mapId={w.from} /></b><span>{w.name}</span></span><IconChevron open={false} />
                       </button></li>
                     ))}
                   </ul>
@@ -879,9 +978,9 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
 }
 
 /** A picked point (or an area of the search): what it is, where, and the nearest useful points. */
-function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", near, onNear, onClose, onBack, way, onWay }: {
+function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", near, onNear, onClose, onBack, way, onWay, side = "", sideOf }: {
   title: string; kind: string; icon: string | null; coords: [number, number] | null; note: string; npcName?: string; mapId?: string; near: Near[];
-  onNear(p: Poi): void; onClose(): void; onBack: (() => void) | null; way?: Way | null; onWay?(way: Way): void;
+  onNear(p: Poi): void; onClose(): void; onBack: (() => void) | null; way?: Way | null; onWay?(way: Way): void; side?: Side; sideOf?(p: Poi): Side;
 }) {
   const links = usePoiLinks(npcName, mapId, note);
   return (
@@ -889,7 +988,7 @@ function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", 
       <div className="map-card-head">
         <div className="map-point-title">
           {icon && <img src={icon} alt="" />}
-          <div><span className="muted">{kind}</span><h2>{title}</h2></div>
+          <div><span className="muted">{kind}</span><h2>{title}<SideTag side={side} where="map" /></h2></div>
         </div>
         <button className="x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>
       </div>
@@ -900,7 +999,7 @@ function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", 
         <button className="btn primary map-near-btn" onClick={() => onWay(way)}><IconNavigate /> Перейти: {zones[way.to].name}</button>
       )}
       {onBack && <button className="btn map-clear" onClick={onBack}>К метке из чата</button>}
-      <NearList near={near} onNear={onNear} />
+      <NearList near={near} onNear={onNear} sideOf={sideOf} />
     </div>
   );
 }
@@ -910,9 +1009,9 @@ function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", 
  * several places), the chosen one centred and ringed on the map. A floor is not known for points of a dungeon with
  * floors (the client gives no height bounds): they are shown on every floor, and the card says so.
  */
-function NpcCard({ npc, zone, spOnly, near, onPoint, onNear, onClose }: {
+function NpcCard({ npc, zone, spOnly, near, onPoint, onNear, onClose, sideOf }: {
   npc: { name: string; points: SpawnPoint[]; at: number; npc: string }; zone: Zone; spOnly: boolean; near: Near[];
-  onPoint(i: number): void; onNear(p: Poi): void; onClose(): void;
+  onPoint(i: number): void; onNear(p: Poi): void; onClose(): void; sideOf(p: Poi): Side;
 }) {
   const [gx, gy] = npc.points[npc.at];
   const kind = npc.npc.startsWith("poi:") ? "Точка карты" : "НПС / монстр";
@@ -922,7 +1021,7 @@ function NpcCard({ npc, zone, spOnly, near, onPoint, onNear, onClose }: {
       <div className="map-card-head">
         <div className="map-point-title">
           <span className="map-npc-badge" aria-hidden="true" />
-          <div><span className="muted">{kind} · {zone.name}</span><h2>{npc.name}</h2></div>
+          <div><span className="muted">{kind} · {zone.name}<ZoneBadge mapId={zone.map_id} /></span><h2>{npc.name}{links.npc?.sells && <SideBadge kind="npc" id={links.npc.id} where="map" />}</h2></div>
         </div>
         <button className="x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>
       </div>
@@ -945,7 +1044,7 @@ function NpcCard({ npc, zone, spOnly, near, onPoint, onNear, onClose }: {
           {npc.points.length > 40 && <p className="map-note">Показаны первые 40 из {npc.points.length}.</p>}
         </>
       )}
-      <NearList near={near} onNear={onNear} />
+      <NearList near={near} onNear={onNear} sideOf={sideOf} />
     </div>
   );
 }
@@ -962,7 +1061,7 @@ function PointNote({ note, quests }: { note: string; quests: Record<string, stri
         <Fragment key={i}>
           {i > 0 && "; "}
           {quests[name]
-            ? <button type="button" className="map-link" title="Открыть задание в базе данных" onClick={() => open({ kind: "quest", id: quests[name], name })}>{name}</button>
+            ? <button type="button" className="map-link" title="Открыть задание в базе данных" onClick={() => open({ kind: "quest", id: quests[name], name })}>{name}<SideBadge kind="quest" id={quests[name]} /></button>
             : name}
         </Fragment>
       ))}
@@ -984,7 +1083,7 @@ function NpcLinks({ npc }: { npc: { id: string; name: string; sells: boolean } |
 }
 
 /** «Рядом»: the nearest teleporter, kisk, warehouse, merchant, stigma master and artifact, with the distance. */
-function NearList({ near, onNear }: { near: Near[]; onNear(p: Poi): void }) {
+function NearList({ near, onNear, sideOf }: { near: Near[]; onNear(p: Poi): void; sideOf?(p: Poi): Side }) {
   if (!near.length) return null;
   return (
     <>
@@ -995,7 +1094,7 @@ function NearList({ near, onNear }: { near: Near[]; onNear(p: Poi): void }) {
             <li>
               <button onClick={() => onNear(n.poi)}>
                 {typeIcon(n.type) ? <img src={typeIcon(n.type)!} alt="" /> : <i />}
-                <span className="t"><b>{n.poi.name || n.typeName}</b><span>{n.typeName}</span></span>
+                <span className="t"><b className="side-name"><span>{n.poi.name || n.typeName}</span><SideTag side={sideOf?.(n.poi) ?? ""} where="map" /></b><span>{n.typeName}</span></span>
                 <span className="m">{metresText(n.metres)}</span>
                 <IconChevron open={false} />
               </button>

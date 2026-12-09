@@ -62,12 +62,20 @@ export const DEFAULTS = {
   // the launcher only: the developer mode (the map's editor of own NPCs and their points); off for everyone else
   // the launcher only: the map draws the decorative NPCs (no function, no quest) as small blue dots
   map_deco: false,
+  // the launcher only: the game server whose database the program reads (core/settings/server.ts)
+  server: "empire",
+  // the launcher only: the side badges at merchants in cards, on the map and gathering places, and «Элийцы» for «Элы»
+  side_vendors: true,
+  side_map: true,
+  side_full: false,
+  // the launcher only: the «Чат» tab on Aion Legacy (off by default there, core/settings/server.ts chatOn)
+  chat_legacy: false,
   // the launcher only: the developer setting «плавность появления» (after the placeholders); on for everyone
 };
 
 export type Config = typeof DEFAULTS;
 /** Fields Pulse (Python) does not have: the comparisons with Pulse leave them out. */
-export const LAUNCHER_ONLY = ["notify_sound_path", "sound_loop", "map_deco"] as const;
+export const LAUNCHER_ONLY = ["notify_sound_path", "sound_loop", "map_deco", "server", "side_vendors", "side_map", "side_full", "chat_legacy"] as const;
 export type ConfigAction = "write_defaults" | "backup_and_write" | null;
 
 export interface ReadResult {

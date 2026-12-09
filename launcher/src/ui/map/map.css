@@ -234,14 +234,24 @@ button.map-gather:active:not(:disabled) { transform: translate(-50%, -50%) scale
 .map-result-zones button:hover, .map-result-zones button:focus-visible { color: var(--text); border-color: var(--border-control); outline: none; }
 .map-result-zones .muted { font-size: 11px; align-self: center; }
 
-/* an NPC's points: red rings, the chosen one larger, pulsing for the first 5 s */
-.map-npc { position: absolute; z-index: 3; width: 16px; height: 16px; padding: 0; transform: translate(-50%, -50%); border-radius: 50%; cursor: pointer;
-  border: 2px solid #fff; background: #e5484d; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); }
+/* thousands of points on one canvas (NpcDots.tsx): it takes no clicks, the map finds the dot under the pointer */
+.map-dots { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
+.map-coords[hidden] { display: none; }
+/* an NPC's points: the game's map cross (data/maps/icons/place.png) turned dark pink (NpcDots.tsx NPC_CROSS_FILTER), the
+   chosen one larger with a pink glow, blinking for the first 5 s; past 10 points one cross per area with its count */
+.map-npc { position: absolute; z-index: 3; width: 20px; height: 20px; padding: 0; transform: translate(-50%, -50%); cursor: pointer;
+  border: 0; background: transparent; }
+.map-npc img { display: block; width: 100%; height: 100%; pointer-events: none;
+  filter: hue-rotate(108deg) saturate(2.2) brightness(1.25) drop-shadow(0 1px 1.5px rgba(0, 0, 0, .8)); }
+.map-npc:not(:has(img)) { border-radius: 50%; background: #ff3aa8; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); width: 14px; height: 14px; }
 .map-npc:hover { transform: translate(-50%, -50%) scale(1.2); }
-.map-npc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.map-npc.chosen { z-index: 4; width: 22px; height: 22px; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), 0 0 10px rgba(229, 72, 77, .9);
-  animation: map-blink .625s step-end 5; }
-.map-npc-badge, .map-npc-dot { flex: none; border-radius: 50%; background: #e5484d; border: 2px solid #fff; }
+.map-npc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.map-npc.zone { width: 24px; height: 24px; }
+.map-npc-count { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); font: 600 11px/15px var(--font);
+  color: #dce8ff; background: rgba(16, 19, 26, .85); border-radius: 7px; padding: 0 6px; white-space: nowrap; pointer-events: none; }
+.map-npc.chosen { z-index: 4; width: 30px; height: 30px; animation: map-blink .625s step-end 5; }
+.map-npc.chosen img { filter: hue-rotate(108deg) saturate(2.4) brightness(1.4) drop-shadow(0 0 6px rgba(255, 58, 168, .95)) drop-shadow(0 1px 1.5px rgba(0, 0, 0, .8)); }
+.map-npc-badge, .map-npc-dot { flex: none; border-radius: 50%; background: #ff3aa8; border: 2px solid #fff; }
 .map-npc-badge { width: 22px; height: 22px; }
 .map-npc-dot { width: 12px; height: 12px; margin: 0 7px; }
 .map-npc-points button.on { border-color: var(--accent); }
@@ -287,3 +297,11 @@ button.map-deco:active:not(:disabled) { transform: translate(-50%, -50%) scale(1
 
 /* the right-button menu of a point (developer mode) and the hint while a point is being moved */
 .map-gather-db { font-size: 11px; font-weight: 600; }
+/* the side of a merchant under its icon, of a zone beside its name (SideBadge.tsx) */
+.map-poi .map-side-tag { position: absolute; left: 50%; top: calc(100% - 2px); margin: 0; transform: translateX(-50%); pointer-events: none; box-shadow: 0 1px 4px #000a; }
+.map-bubble .side-badge { vertical-align: 1px; }
+.map-near .t b.side-name > span:first-child { color: inherit; font-size: inherit; }
+.map-near .t .side-badge { align-self: center; font-size: 11px; }
+.map-near .t .side-badge.side-light { color: #b9ee4e; }
+.map-near .t .side-badge.side-dark { color: #cfe5ff; }
+.map-near .t .side-badge.side-both { color: #a9aeb8; }

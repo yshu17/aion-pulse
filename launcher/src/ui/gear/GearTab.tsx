@@ -17,7 +17,7 @@ import { applySet, planSet, type SetPlan } from "../../core/gear/wearSet";
 import { activeBuffs, buffKey, readBuffs, toggleBuff } from "../../core/gear/buffs";
 import { chosenConsumables, consumableLines } from "../../core/gear/consumables";
 import { CONSUMABLES, ConsumablesBox } from "./ConsumablesBox";
-import { findTitles, titleSide, titleSummary, type GearTitle } from "../../core/gear/titles";
+import { findTitles, titleSummary, type GearTitle } from "../../core/gear/titles";
 import { bonusLine } from "../../core/items/statNames";
 import { useHoverTip, type TipInfo } from "./HoverTip";
 import { RARITY } from "../../core/bestiary/card";
@@ -35,6 +35,7 @@ import { StonePicker, StoneSquares } from "./StonePicker";
 import { pulseDb } from "../db/pulseDb";
 import "../bestiary/bestiary.css";
 import "./gear.css";
+import { SideBadge } from "../SideBadge";
 
 const BASE = (classStats as { classes: Record<string, BaseRow[]> }).classes;
 const PASSIVES = passiveTable as unknown as Parameters<typeof passiveSkills>[2];
@@ -599,7 +600,7 @@ function TitlePick({ titles, picked, onPick }: { titles: Title[]; picked: number
         <div className="gear-title-card">
           {title.icon ? <Icon name={title.icon} size={40} /> : <span className="icon blank" />}
           <div>
-            <b>{title.name}</b><span>{titleSide(title.race)}</span>
+            <b>{title.name}<SideBadge kind="title" id={title.id} /></b>
             <dl>{title.bonus.map((b) => { const [k, v] = bonusLine(b); return <Fragment key={b}><dt>{k}</dt><dd>{v}</dd></Fragment>; })}</dl>
           </div>
           <div className="gear-title-acts">
@@ -615,7 +616,7 @@ function TitlePick({ titles, picked, onPick }: { titles: Title[]; picked: number
             {found.map((t) => (
               <li key={t.id}><button type="button" className={t.id === picked ? "on" : ""} onClick={() => { onPick(t.id); close(); }}>
                 {t.icon ? <Icon name={t.icon} size={32} /> : <span className="icon blank" />}
-                <span><b>{t.name}</b><small>{[titleSide(t.race), titleSummary(t.bonus)].filter(Boolean).join(" · ")}</small></span>
+                <span><b>{t.name}<SideBadge kind="title" id={t.id} /></b><small>{titleSummary(t.bonus)}</small></span>
               </button></li>
             ))}
             {!found.length && <li className="dbt-note">Ничего не нашлось. Попробуй часть названия или бонус, например «крит».</li>}

@@ -4,11 +4,13 @@
 import { useSyncExternalStore } from "react";
 
 import gatheringJson from "../../../../data/maps/gathering.json?raw";
+import gatheringLegacyJson from "../../../../data/maps/gathering_legacy.json?raw";
+import gatherDropsJson from "../../../../data/maps/gather_drops.json?raw";
 import labelsText from "../../../../data/maps/labels.tsv?raw";
 import mapsJson from "../../../../data/maps/maps.json?raw";
 import poiJson from "../../../../data/maps/poi.json?raw";
 import transitionsJson from "../../../../data/maps/transitions.json?raw";
-import { Gathering } from "../../core/map/gathering";
+import { Gathering, type NodeDrops } from "../../core/map/gathering";
 import { PoiStore } from "../../core/map/poi";
 import { spawnIndex } from "../../core/db/npcPoints";
 import { Spawns } from "../../core/map/spawns";
@@ -16,8 +18,12 @@ import { pulseDb } from "../db/pulseDb";
 import { parseZones, toImage, Zone } from "../../core/map/zones";
 import { mapNames } from "../data";
 import { platform } from "../platform";
+import { zoneShown } from "../../core/settings/server";
+import { currentServer } from "../serverChoice";
 
-export const zones: Record<string, Zone> = parseZones(mapsJson, labelsText, mapNames, () => true);
+// the zones of this window's server (Legacy has no Sarpan or Tiamaranta)
+export const zones: Record<string, Zone> = Object.fromEntries(Object.entries(parseZones(mapsJson, labelsText, mapNames, () => true))
+  .filter(([id]) => zoneShown(currentServer, id)));
 /** Game coordinates to the pixels of each zone's picture. */
 export const transforms: Record<string, (gx: number, gy: number) => [number, number]> =
   Object.fromEntries(Object.entries(zones).map(([id, zone]) => [id, (gx: number, gy: number) => toImage(zone, gx, gy)]));
@@ -37,8 +43,12 @@ const ways = (JSON.parse(transitionsJson) as { ways: Way[] }).ways.filter((w) =>
 export const waysInto = (mapId: string) => ways.filter((w) => w.to === mapId && w.entrance);
 export const wayFrom = (mapId: string, name: string) => ways.find((w) => w.from === mapId && w.name === name) ?? null;
 
-/** Gathering nodes (data/maps/gathering.json, from aion-map.vercel.app) and their icons (data/maps/gathering/*.png). */
-export const gathering: Gathering = Gathering.parse(gatheringJson);
+/** Gathering nodes (data/maps/gathering.json, from aion-map.vercel.app; on Legacy gathering_legacy.json, from the Legacy
+ * client's levels) and their icons (data/maps/gathering/*.png). */
+export const gathering: Gathering = Gathering.parse(currentServer === "legacy" ? gatheringLegacyJson : gatheringJson);
+/** What each node gives, by the server's client. */
+const clientDrops = JSON.parse(gatherDropsJson) as { empire: NodeDrops; legacy: NodeDrops };
+export const gatherDrops: NodeDrops = currentServer === "legacy" ? clientDrops.legacy : clientDrops.empire;
 const gatherIcons = import.meta.glob("../../../../data/maps/gathering/*.png", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 export const gatherIcon = (icon: string) => gatherIcons[`../../../../data/maps/gathering/${icon}.png`] ?? null;
 

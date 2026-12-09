@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import { BETA, LIVE_TABS, TOP, isBeta, menuOf, tabLabel } from "./tabs";
 
 describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
-  it("are three groups: places, two menus, guides; NPC is a tab of its own beside the map", () => {
+  it("are two groups: places and two menus (the guides tab was removed 09.12); NPC is a tab of its own beside the map", () => {
     expect(TOP.map((group) => group.map((tab) => tab.label))).toEqual([
       ["Чат", "Карта", "NPC", "Расписание"],
       ["Калькуляторы", "База данных"],
-      ["Гайды"],
     ]);
   });
 
@@ -46,6 +45,6 @@ describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
     expect(isBeta("db:Оружие")).toBe(true); // every section of the database
     expect(isBeta("calc:Экипировка")).toBe(true);
     expect(isBeta("calc:Стигмы")).toBe(true);
-    for (const id of ["Чат", "Карта", "NPC", "Расписание", "calc:Крафт", "Гайды"]) expect(isBeta(id)).toBe(false);
+    for (const id of ["Чат", "Карта", "NPC", "Расписание", "calc:Крафт"]) expect(isBeta(id)).toBe(false);
   });
 });

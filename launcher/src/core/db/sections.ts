@@ -232,3 +232,13 @@ export async function sectionGrades(all: All, section: string, options: PageOpti
   const rows = await all(`SELECT ${shape.grade} AS grade, count(*) AS n ${base} GROUP BY 1 HAVING ${shape.grade} <> ''`, args);
   return rows.map((r) => [String(r.grade), Number(r.n)]);
 }
+
+/** The professions of the recipes as the program names them, in the order of their filter. */
+export const PROFESSIONS: [string, string][] = [["weaponsmith", "Оружейка"], ["armorsmith", "Кузнец"], ["tailoring", "Портняжка"],
+  ["handiwork", "Ювелирка"], ["alchemy", "Алхимия"], ["cooking", "Кулинария"], ["convert", "Обработка"]];
+
+/** The filter's chips: every profession with how many recipes the other filters leave it (sectionKinds). */
+export function professionChips(kinds: [string, number][]): [string, string, number][] {
+  const counts = new Map(kinds);
+  return PROFESSIONS.map(([id, name]) => [id, name, counts.get(id) ?? 0]);
+}

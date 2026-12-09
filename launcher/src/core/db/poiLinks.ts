@@ -28,7 +28,7 @@ export function questNote(note: string): QuestNote | null {
 
 export async function poiLinks(all: All, name: string, mapId: string, questNames: string[]): Promise<PoiLinks> {
   const [row] = await all(
-    "SELECT n.id, n.name, EXISTS (SELECT 1 FROM npc_stock s WHERE s.npc_id = n.id) AS sells FROM npc n WHERE n.name = ? AND n.listed = 1 "
+    "SELECT n.id, n.name, (EXISTS (SELECT 1 FROM npc_stock s WHERE s.npc_id = n.id) OR EXISTS (SELECT 1 FROM vendor_item v WHERE v.npc_id = n.id)) AS sells FROM npc n WHERE n.name = ? AND n.listed = 1 "
       + "ORDER BY EXISTS (SELECT 1 FROM npc_zone z WHERE z.npc_id = n.id AND z.map_id = ?) DESC, n.service, n.point_count DESC, n.id LIMIT 1",
     [name, mapId],
   );

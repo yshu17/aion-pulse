@@ -51,7 +51,7 @@ async function checkApp() {
 async function checkDb() {
   try {
     const status = await platform!.dbPackStatus();
-    if (status.available && status.can_install && !installing) set({ db: { size: status.size, built: status.built } });
+    if (status.available && status.can_install && status.present !== false && !installing) set({ db: { size: status.size, built: status.built } });
   } catch { /* no answer: the database is as it is */ }
 }
 

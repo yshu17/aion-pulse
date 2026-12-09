@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { PoiStore } from "./poi";
-import { centreOn, clampView, fitView, gameAt, iconSize, labelLevels, MAX_ZOOM, nearby, shownTypes, toGame, toScreen, zoomAt,
+import { tagsThatFit, centreOn, clampView, fitView, gameAt, iconSize, labelLevels, MAX_ZOOM, nearby, shownTypes, toGame, toScreen, zoomAt,
   zonesOfSide } from "./view";
 import { parseZones, toImage } from "./zones";
 
@@ -102,5 +102,11 @@ describe("map view", () => {
     const dark = zonesOfSide(zones, "dark");
     expect(dark.every((z) => z.side !== "light")).toBe(true);
     expect(dark.length).toBeGreaterThan(0);
+  });
+});
+
+describe("side tags under the map's merchants", () => {
+  it("leaves out a tag that would lie over one already placed", () => {
+    expect(tagsThatFit([[0, 0], [20, 0], [60, 0], [20, 30]], 36, 16)).toEqual([true, false, true, true]);
   });
 });

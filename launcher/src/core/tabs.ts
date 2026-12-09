@@ -1,6 +1,6 @@
 /**
- * The top tabs of Pulse+ (docs/concepts/top-tabs/TOP_TABS_CONCEPT.md, variant 2 of npc-tab.html): three groups split by
- * thin lines — the places (Чат, Карта, NPC, Расписание), the two menus (Калькуляторы, База данных) and the guides.
+ * The top tabs of Pulse+ (docs/concepts/top-tabs/TOP_TABS_CONCEPT.md, variant 2 of npc-tab.html): two groups split by a
+ * thin line — the places (Чат, Карта, NPC, Расписание) and the two menus (Калькуляторы, База данных).
  * A menu's entries are screens of their own; their ids carry the menu («db:Броня» is not «calc:Броня»).
  *
  *   TOP: TopTab[][]             the groups, left to right
@@ -26,7 +26,6 @@ export const TOP: TopTab[][] = [
       { title: "Мир", items: sections("db", ["Задания", "Рецепты"]) },
     ] },
   ],
-  [{ id: "Гайды", label: "Гайды" }],
 ];
 
 export const LIVE_TABS = ["Чат", "Карта", "NPC", "Расписание", "calc:Экипировка", "calc:Стигмы"];

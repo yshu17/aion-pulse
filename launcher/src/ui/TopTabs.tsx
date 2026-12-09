@@ -5,6 +5,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { sectionCounts } from "../core/db/sections";
+import { needsDb } from "../core/firstRun/firstRun";
 import { BETA, LIVE_TABS, TOP, isBeta, menuOf, tabLabel, type TopTab } from "../core/tabs";
 import { pulseDb } from "./db/pulseDb";
 import { Glide } from "./fx";
@@ -12,17 +13,18 @@ import { IconCheck, IconChevron } from "./icons";
 import { Presence } from "./motion";
 import { announce, useYields } from "./schedule/popover";
 
-interface Props { tab: string; onPick(id: string): void }
+interface Props { tab: string; onPick(id: string): void; noDb?: boolean; hidden?: readonly string[] }
 
-export function TopTabs({ tab, onPick }: Props) {
+/** `noDb`: there is no game database yet (docs/concepts/first-run): the screens that need one are drawn dimmed. */
+export function TopTabs({ tab, onPick, noDb = false, hidden = [] }: Props) {
   return (
-    <nav className="tabs" role="tablist">
+    <nav className={`tabs${noDb ? " no-db" : ""}`} role="tablist">
       {TOP.map((group, i) => (
         <Fragment key={i}>
           {i > 0 && <span className="tabs-sep" aria-hidden="true" />}
-          {group.map((item) => item.menu
+          {group.filter((item) => !hidden.includes(item.id)).map((item) => item.menu
             ? <MenuTab key={item.id} item={item} tab={tab} onPick={onPick} />
-            : <button key={item.id} role="tab" aria-selected={tab === item.id} className={`tab${tab === item.id ? " on" : ""}`}
+            : <button key={item.id} role="tab" aria-selected={tab === item.id} className={`tab${tab === item.id ? " on" : ""}${needsDb(item.id) ? " needs-db" : ""}`}
                 onClick={() => onPick(item.id)}>{item.label}{tab === item.id && <Glide group="tab-line" className="tab-line" />}</button>)}
         </Fragment>
       ))}
@@ -93,7 +95,7 @@ function MenuTab({ item, tab, onPick }: { item: TopTab; tab: string; onPick(id: 
     <span className="tab-host" ref={root} onKeyDown={keys}>
       <button ref={button} role="tab" aria-selected={here} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? list : undefined} aria-activedescendant={open ? `${list}-${cursor}` : undefined}
-        className={`tab menu-tab${here ? " on" : ""}${open ? " open" : ""}`} onClick={() => (open ? setOpen(false) : show())}>
+        className={`tab menu-tab needs-db${here ? " on" : ""}${open ? " open" : ""}`} onClick={() => (open ? setOpen(false) : show())}>
         {item.label}{BETA.has(item.id) && <Beta />}{here && <span className="tab-sub">{tabLabel(tab)}</span>}{here && !BETA.has(item.id) && isBeta(tab) && <Beta />}
         <span className={`tab-chev${open ? " open" : ""}`} aria-hidden="true"><IconChevron open={false} /></span>
         {here && <Glide group="tab-line" className="tab-line" />}

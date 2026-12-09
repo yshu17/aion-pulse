@@ -10,6 +10,7 @@ import { placeBonus, type BonusAdd, type BonusPlace } from "../core/gear/stones"
 import { catalogById } from "./data";
 import { FADE, SPRING } from "./fx";
 import { Icon } from "./Icon";
+import { SideBadge } from "./SideBadge";
 import { IconClose } from "./icons";
 import { itemSpec, SpecAnswer } from "./specs";
 import "./itemCard.css";
@@ -92,7 +93,7 @@ export function CardBody({ id, answer, onClose, onDrag, cardRef, style, classNam
         <div className="ic-empire-title" onPointerDown={(e) => {
           if (e.button === 0 && !(e.target as HTMLElement).closest("button")) drag(e);
         }}>
-          <b>{name}</b>
+          <b>{name}<SideBadge kind="item" id={id} /></b>
           {onClose && <button className="ic-x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>}
         </div>
         <div className="ic-empire-tab">Общая информация</div>
@@ -111,7 +112,7 @@ export function CardBody({ id, answer, onClose, onDrag, cardRef, style, classNam
         }}>
           {item?.icon && <Icon name={item.icon} size={56} />}
           <div className="ic-db-names">
-            <b className={`ic-name g-${spec.title_grade ?? grade}`}>{name}</b>
+            <b className={`ic-name g-${spec.title_grade ?? grade}`}>{name}<SideBadge kind="item" id={id} /></b>
             {spec.subtitle && <span>{spec.subtitle}</span>}
           </div>
           {onClose && <button className="ic-x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>}
@@ -133,7 +134,7 @@ export function CardBody({ id, answer, onClose, onDrag, cardRef, style, classNam
         </div>
       </> : <>
         <div className="ic-title" onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest("button")) drag(e); }}>
-          <b className={`ic-name g-${grade}`}>{name}</b>
+          <b className={`ic-name g-${grade}`}>{name}<SideBadge kind="item" id={id} /></b>
           {onClose && <button className="ic-x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>}
         </div>
         <div className="ic-top">

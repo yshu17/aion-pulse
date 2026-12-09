@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { areas, detail, search } from "./bestiary";
+import { areas, detail, locations, search } from "./bestiary";
 import type { All } from "./npcPoints";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
@@ -63,6 +63,15 @@ describe("the bestiary from pulse.db", () => {
     expect((await search(all, { role: "teleport" }))[0]).toEqual([]);
   });
 
+  it("filters by location: by the zone list and by the points (an alias's too), and names the zones that have NPCs", async () => {
+    const all = sample();
+    const ids = async (map_id: string) => (await search(all, { map_id }))[0].map((r) => r.id).sort();
+    expect(await ids("220050000")).toEqual(["100"]);
+    expect(await ids("210050000")).toEqual(["300"]); // only a point of the map's marker of its name
+    expect(await ids("600020000")).toEqual([]);
+    expect((await locations(all)).sort()).toEqual(["210050000", "220050000"]);
+  });
+
   it("gives the card as before: its fields, the profile, goods, drops and the one table's points", async () => {
     const all = sample();
     const card = await detail(all, "100");
@@ -80,6 +89,28 @@ describe("the bestiary from pulse.db", () => {
     const all = sample();
     await all("INSERT INTO npc_stock VALUES ('200', 1, '777', 'Нет в базе', 'нет в базе', 'common', '1', NULL, NULL, NULL)");
     expect((await detail(all, "200"))!.stock.map((s: any) => s.in_db)).toEqual([true, false]);
+  });
+
+  it("takes the goods from the client's lists when the bestiary has none (Legacy), grouped by the kind of trade", async () => {
+    const all = sample();
+    await all("INSERT INTO item (id, name, name_key, grade, level, icon) VALUES (5, 'Порошок', 'порошок', 'rare', 12, 'icon_dust')");
+    await all("INSERT INTO vendor_item VALUES ('100', 5, 'trade_info'), ('100', 9, 'abyss_trade_info'), ('100', 404, 'trade_info')");
+    expect((await detail(all, "100"))!.stock).toEqual([
+      { item_id: "5", name: "Порошок", rarity: "rare", level: 12, icon_asset: "", catalog_icon: "icon_dust", group: "Товары", trade_mode: null, in_db: true },
+      { item_id: "9", name: "Зелье жизни", rarity: null, level: null, icon_asset: "", catalog_icon: "icon_potion", group: "За очки Бездны", trade_mode: null, in_db: true },
+    ]); // an item the base does not have is left out
+    expect((await detail(all, "200"))!.stock.map((s: any) => s.name)).toEqual(["Зелье жизни"]); // the bestiary's goods stay first
+    const [found] = await search(all, { text: "порошок" }); // a seller is found by such goods too
+    expect(found.map((r) => [r.id, r.sold])).toEqual([["100", "Порошок"]]);
+  });
+
+  it("gives the shared world drop apart from the NPC's own drops (Legacy)", async () => {
+    const all = sample();
+    await all("UPDATE npc SET world_drops = X'0901' WHERE id = '100'"); // items 9 and 1
+    const card = await detail(all, "100");
+    expect(card!.world_drops.map((d: any) => [d.item_id, d.name])).toEqual([["9", "Зелье жизни"], ["1", "Сверкающие когти"]]);
+    expect(card!.drops.map((d: any) => d.item_id)).toEqual(["1"]);
+    expect((await detail(all, "300"))!.world_drops).toEqual([]);
   });
 
   it("gives the approximate areas of an NPC", async () => {

@@ -7,7 +7,9 @@ import { decide, knownFingerprint, sourceFingerprint } from "../../core/schedule
 import { bellKey, mskNow, parseEvents } from "../../core/schedule/timing";
 import { baseId, checkReset, daysText, EMPTY_RESETS, nextOwnId, parseResets, removeReset, Reset, ResetDraft, ResetStore, RESETS_FILE, resetBellKey, resetEvents, resolveResets, restoreResets, saveReset, serializeResets } from "../../core/schedule/resets";
 import { addPreset, emptyState, PresetStore, PRESETS_FILE, readPresets, removePreset, renamePreset, ScheduleState, switchPreset, writePresets } from "../../core/schedule/presets";
-import scheduleText from "../../../../data/schedule.json?raw";
+import empireSchedule from "../../../../data/schedule.json?raw";
+import { scheduleOf } from "../../core/schedule/serverSchedule";
+import { currentServer } from "../serverChoice";
 import type { Boot } from "../useBoot";
 import { countdown, slotOf, TONE_NAME, Tone } from "./layout";
 import { DEFAULT_SOURCE, knownFor, NO_SOURCE, parseSource, serializeSource, Source, SOURCE_FILE, webAddress } from "./source";
@@ -52,10 +54,15 @@ export interface Undo {
   state?: ScheduleState; // the whole schedule to bring back («Очистить всё»), else only the own events (`snapshot`)
 }
 
+// the grid of the chosen server (Legacy's file may not exist yet: then only the user's own events)
+const legacySchedule = Object.values(import.meta.glob("../../../../data/schedule_legacy.json", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[0];
+const scheduleText = scheduleOf(currentServer, empireSchedule, legacySchedule);
 const data = JSON.parse(scheduleText) as { events: ScheduleEvent[]; resets: { name: string; when: string; day?: string; time: string }[] };
 const base = parseEvents(scheduleText);
 const COLOR_OF: Record<Chip, string> = { "Дерадиконы": TONE_NAME.blue, "Арены": TONE_NAME.green, "Осады": TONE_NAME.teal, "Прочее": TONE_NAME.amber, "Своё": TONE_NAME.purple };
 const KNOWN = knownFingerprint(data as unknown as Record<string, unknown>);
+// a grid without a picture of the knowledge base (Legacy) is not compared with Empire's page at the start
+const KNOWN_PICTURE = typeof (data as unknown as Record<string, unknown>).image === "string";
 const LEADS_FILE = "schedule_leads.json"; // next to config.json: {"<bell key>": minutes} for events with their own lead
 const REMIND_EVERY_MS = 20_000;
 export const UNDO_MS = 30_000; // how long a deleted event can be brought back
@@ -263,7 +270,7 @@ export function useSchedule(boot: Boot, notify: (title: string, text: string) =>
   };
   const checkedAtStart = useRef(false);
   useEffect(() => { // once, a few seconds after the start, when the setting allows
-    if (!boot.ready || boot.platform === null || checkedAtStart.current || !cfg.schedule_check) return;
+    if (!boot.ready || boot.platform === null || checkedAtStart.current || !cfg.schedule_check || !KNOWN_PICTURE) return;
     checkedAtStart.current = true;
     const timer = setTimeout(() => { checkSite(false); }, 5000);
     return () => clearTimeout(timer);
@@ -362,6 +369,8 @@ export function useSchedule(boot: Boot, notify: (title: string, text: string) =>
     },
     now, events, visible, counts, bells, version, undo, hiddenGroups, leadOf, defaultLead: cfg.remind_min,
     hiddenCount: custom.current.data.removed.length,
+    /** The chosen server has no base grid (Legacy, until its file comes): only the user's own events. */
+    noBase: base.length === 0,
     resets,
     resetBells,
     /** Every event shown and every reset reminds. */

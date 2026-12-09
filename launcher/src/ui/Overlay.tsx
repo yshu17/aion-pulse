@@ -10,6 +10,36 @@ import { IconCheck, IconClose, IconDown, IconExpand, IconSettings } from "./icon
 import { TOAST_ENTER, TOAST_EXIT, TOAST_FROM, TOAST_LAYOUT, ToastTime } from "./Toasts";
 import { POPUP_SHOW_MS } from "./overlayWindow";
 
+// The strip's line as a ticker: when the text is wider than the strip it scrolls right to left, the copies
+// separated by TICKER_GAP; when it fits, it stays put. Hover pauses it, reduced motion stops it (the full text is in title).
+const TICKER_GAP = 48; // px, must match the track gap in app.css
+const TICKER_SPEED = 40; // px per second
+function Ticker({ text, children }: { text: string; children: React.ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const row = useRef<HTMLSpanElement>(null);
+  const [cycle, setCycle] = useState(0); // px of one scroll cycle; 0: the text fits
+  useLayoutEffect(() => {
+    const measure = () => {
+      const b = box.current, r = row.current;
+      setCycle(b && r && r.offsetWidth > b.clientWidth ? r.offsetWidth + TICKER_GAP : 0);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (box.current) observer.observe(box.current);
+    if (row.current) observer.observe(row.current);
+    return () => observer.disconnect();
+  }, [text]);
+  const track = cycle ? { ["--loop" as string]: `${-cycle}px`, ["--dur" as string]: `${cycle / TICKER_SPEED}s` } : undefined;
+  return (
+    <span ref={box} className={`ticker${cycle ? " run" : ""}`} title={text}>
+      <span className="ticker-track" style={track}>
+        <span ref={row} className="ticker-row">{children}</span>
+        {cycle > 0 && <span className="ticker-row" aria-hidden>{children}</span>}
+      </span>
+    </span>
+  );
+}
+
 const POPUP_SHOW_S = (POPUP_SHOW_MS + 100) / 1000; // the first toast of a hidden popup starts its ease-in when the window is up
 import { anchorOf, chooseSide, Side, windowOrigin } from "./overlayPlacement";
 import { clipWindow, loadLook, onPlace, onState, onWindowMoved, OverlayEvent, OverlayLook, OverlayState, placeWindow, Point, saveAnchor, saveLook, sendAction, setKeepGameFocus, startDrag, windowPosition, workArea } from "./overlayWindow";
@@ -244,9 +274,11 @@ export function Overlay() {
                   <m.span key={(shownSlide.running ? "now " : "next ") + shownSlide.event.name + shownSlide.event.from} className="ovn-slide"
                     initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={FADE}>
                     <span className={`ov-sw t-${shownSlide.event.tone}`} aria-hidden />
-                    <b className="ovn-name">{shownSlide.event.name}</b>
-                    <span className="ovn-lab">{shownSlide.running ? "ещё" : "через"}</span>
-                    <b className={`ovn-time${shownSlide.running ? " now" : ""}`}>{shownSlide.event.left}</b>
+                    <Ticker text={`${shownSlide.event.name} ${shownSlide.running ? "ещё" : "через"} ${shownSlide.event.left}`}>
+                      <b className="ovn-name">{shownSlide.event.name}</b>
+                      <span className="ovn-lab">{shownSlide.running ? "ещё" : "через"}</span>
+                      <b className={`ovn-time${shownSlide.running ? " now" : ""}`}>{shownSlide.event.left}</b>
+                    </Ticker>
                   </m.span>
                 ) : <span className="ovn-slide"><span className="ovn-lab">событий нет</span></span>}
               </AnimatePresence>

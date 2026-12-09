@@ -21,6 +21,10 @@ import { useOpenMap, useOpenRef } from "../map/placeLink";
 import { bestiaryIcon, openBestiary, type BestiaryClient } from "./bestiaryDb";
 import { PickMenu } from "./PickMenu";
 import "./bestiary.css";
+import { SideBadge } from "../SideBadge";
+import { Icon } from "../Icon";
+import { QuestIcon } from "../db/QuestIcon";
+import { shortAmount } from "../../core/db/questRewards";
 
 const PAGE = 150; // rows per search; «Показать ещё» adds the next ones
 const TYPE_MS = 140; // the list searches this long after the last change: fast typing runs one search
@@ -59,6 +63,12 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
   const [group, setGroup] = useState(""); // monsters or NPCs
   const [role, setRole] = useState(""); // the service of an NPC: merchant, teleport …
   const [order, setOrder] = useState("level_desc");
+  const [location, setLocation] = useState(""); // a zone's map id: only the NPCs that stand in it
+  const [places, setPlaces] = useState<[string, string][]>([]); // the zones that have NPCs, by name
+  useEffect(() => {
+    client?.locations().then((ids) => setPlaces(ids.filter((id) => id in zones).map((id): [string, string] => [zones[id].name, id])
+      .sort((a, b) => a[0].localeCompare(b[0], "ru")))).catch(() => {});
+  }, [client]);
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
   const [searching, setSearching] = useState(true); // the first answer has not come yet
@@ -67,11 +77,11 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
   const asked = useRef(0); // the newest search: an older answer arriving late is dropped
   useEffect(() => { // asked from another tab: the filters go, the name is searched, the NPC is picked
     if (!target) return;
-    setRank(""); setLevel(LEVELS[0]); setFaction(""); setGroup(""); setRole("");
+    setRank(""); setLevel(LEVELS[0]); setFaction(""); setGroup(""); setRole(""); setLocation("");
     setQuery(target.name);
     setSelected(target.id);
   }, [target?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const options = useMemo(() => ({ text: query, rank, race: faction, category: group, role, order, limit: PAGE, ...levelRange(level) }), [query, rank, faction, group, role, order, level]);
+  const options = useMemo(() => ({ text: query, rank, race: faction, category: group, role, map_id: location, order, limit: PAGE, ...levelRange(level) }), [query, rank, faction, group, role, location, order, level]);
   useEffect(() => {
     if (!client) return;
     const seq = ++asked.current;
@@ -105,7 +115,8 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
   const levelOn = level !== LEVELS[0];
   const groupLabel = group ? GROUP_CHIPS.find(([, value]) => value === group)?.[0] ?? "" : "";
   const roleName = role ? ROLE_CHIPS.find(([, value]) => value === role)?.[0] ?? "" : "";
-  const filters = (rank !== "" ? 1 : 0) + (faction !== "" ? 1 : 0) + (group !== "" ? 1 : 0) + (role !== "" ? 1 : 0) + (levelOn ? 1 : 0);
+  const placeName = location ? places.find(([, id]) => id === location)?.[0] ?? "" : "";
+  const filters = (location !== "" ? 1 : 0) + (rank !== "" ? 1 : 0) + (faction !== "" ? 1 : 0) + (group !== "" ? 1 : 0) + (role !== "" ? 1 : 0) + (levelOn ? 1 : 0);
   const sortLabel = Object.entries(SORTS).find(([, value]) => value === order)?.[0] ?? "Сортировка";
 
   return (
@@ -125,10 +136,12 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
           options={GROUP_CHIPS} value={group} onPick={setGroup} />
         <PickMenu id="role" label="Роль" icon={<IconRole />} text={roleName ? `Роль: ${roleName}` : "Роль"} lit={role !== ""}
           options={ROLE_CHIPS} value={role} onPick={setRole} />
+        <PickMenu id="location" label="Локация" icon={<IconPin />} text={placeName || "Локация"} lit={location !== ""}
+          options={[["Все", ""], ...places]} value={location} onPick={setLocation} />
         <PickMenu id="level" label="Уровень" icon={<IconStairs />} text={levelOn ? `Ур. ${level}` : "Уровень"} lit={levelOn}
           options={LEVELS.map((choice) => [choice, choice])} value={level} onPick={setLevel} />
         {filters > 0 && (
-          <button type="button" className="bst-reset" onClick={() => { setRank(""); setFaction(""); setGroup(""); setRole(""); setLevel(LEVELS[0]); }}><IconReset />Сбросить</button>
+          <button type="button" className="bst-reset" onClick={() => { setRank(""); setFaction(""); setGroup(""); setRole(""); setLocation(""); setLevel(LEVELS[0]); }}><IconReset />Сбросить</button>
         )}
       </div>
       <div className="bst-body">
@@ -140,7 +153,7 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
           {loading ? <RowsSkeleton /> : <Rows rows={rows} selected={selected} onSelect={setSelected} />}
           {!loading && rows.length < total && <button className="btn bst-more" onClick={more}>Показать ещё ({total - rows.length})</button>}
           {client === null && <div className="bst-empty">База бестиария не найдена: нет папки data/bestiary.</div>}
-          {!loading && client && !rows.length && <div className="bst-empty">Никого не нашлось: проверь слово или сними фильтр класса и уровня.</div>}
+          {!loading && client && !rows.length && <div className="bst-empty">Никого не нашлось: проверь слово или сними фильтры.</div>}
         </section>
         <section className="bst-detail" aria-label="Карточка NPC">
           {detail && client ? <Card key={String(detail.id)} client={client} detail={detail} ask={target && target.id === String(detail.id) ? target : null} />
@@ -193,7 +206,7 @@ function CardSkeleton() {
   );
 }
 
-type TabName = "drops" | "places" | "stock" | "quests";
+type TabName = "drops" | "world" | "places" | "stock" | "quests";
 
 /** The colour of a number in the stats line: HP red, experience dark blue, DP dark orange. */
 const STAT_TONE: Record<string, string> = { "Макс. ХП": "hp", "Опыт": "xp", "DP": "dp" };
@@ -202,7 +215,10 @@ const STAT_TONE: Record<string, string> = { "Макс. ХП": "hp", "Опыт": 
 const Card = memo(function Card({ client, detail, ask = null }: { client: BestiaryClient; detail: Detail; ask?: NpcTarget | null }) {
   const openMap = useOpenMap();
   const sells = Array.isArray(detail.stock) && detail.stock.length > 0;
-  const [tab, setTab] = useState<TabName>(sells ? "stock" : "drops");
+  // Legacy: the shared «Мировой дроп» list of the knowledge base, a tab of its own; opened first when the NPC has no drops of its own
+  const worldCount = (detail.world_drops ?? []).length;
+  const first: TabName = sells ? "stock" : !(detail.drops ?? []).length && worldCount ? "world" : "drops";
+  const [tab, setTab] = useState<TabName>(first);
   useEffect(() => { if (ask?.view === "stock" && sells) setTab("stock"); }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // «Задания»: the tab is there only for an NPC that gives or takes quests (as «Товары» only for a seller)
   const [questList, setQuestList] = useState<{ npc: string; list: NpcQuest[] }>({ npc: "", list: [] });
@@ -213,7 +229,7 @@ const Card = memo(function Card({ client, detail, ask = null }: { client: Bestia
     return () => { alive = false; };
   }, [client, detail.id]);
   const quests = questList.npc === String(detail.id) ? questList.list : [];
-  useEffect(() => { if (tab === "quests" && questList.npc === String(detail.id) && !questList.list.length) setTab(sells ? "stock" : "drops"); }, [questList, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab === "quests" && questList.npc === String(detail.id) && !questList.list.length) setTab(first); }, [questList, tab]); // eslint-disable-line react-hooks/exhaustive-deps
   // The pill under the chosen tab slides along the bar by its own position and width. (A shared-layout pill, Glide, follows the
   // tab on the screen: when the shorter list of the other tab scrolls the card, the bar moves and the pill jumped up and down.)
   const bar = useRef<HTMLDivElement>(null);
@@ -282,7 +298,7 @@ const Card = memo(function Card({ client, detail, ask = null }: { client: Bestia
 
       <m.div className="bst-tabs" role="tablist" ref={bar} {...reveal(4)}>
         {pill && <m.span className="bst-glide" aria-hidden initial={false} animate={{ x: pill.x, width: pill.w }} transition={SPRING} />}
-        {([["drops", "Добыча", dropsCount], ["places", "Локации", placesCount], ...(sells ? [["stock", "Товары", detail.stock.length]] : []), ...(quests.length ? [["quests", "Задания", quests.length]] : [])] as [TabName, string, number][]).map(([name, label, count]) => (
+        {([["drops", "Добыча", dropsCount], ...(worldCount ? [["world", "Мировой дроп", worldCount]] : []), ["places", "Локации", placesCount], ...(sells ? [["stock", "Товары", detail.stock.length]] : []), ...(quests.length ? [["quests", "Задания", quests.length]] : [])] as [TabName, string, number][]).map(([name, label, count]) => (
           <button key={name} role="tab" aria-selected={tab === name} className={tab === name ? "on" : ""} onClick={() => setTab(name)}>
             <span>{label}</span><i>{count}</i>
           </button>
@@ -317,14 +333,16 @@ function HpBar({ detail }: { detail: Detail }) {
   );
 }
 
-/** The NPC's drops («Добыча») or goods («Товары») with the search box and a note under; an item with a record opens in «База данных». */
-function Goods({ detail, kind }: { detail: Detail; kind: "drops" | "stock" }) {
+/** The NPC's drops («Добыча», «Мировой дроп») or goods («Товары») with the search box and a note under; an item with a record opens in «База данных». */
+function Goods({ detail, kind }: { detail: Detail; kind: "drops" | "world" | "stock" }) {
   const open = useOpenRef();
   const [q, setQ] = useState(() => "");
   const sells = kind === "stock";
-  const list = sells ? filterStock(detail, q) : filterDrops(detail, q);
-  const total = ((sells ? detail.stock : detail.drops) ?? []).length;
-  const note = sells ? stockNote(list.length, total) : dropsNote(list.length, detail);
+  const source = kind === "world" ? { ...detail, drops: detail.world_drops ?? [] } : detail;
+  const list = sells ? filterStock(detail, q) : filterDrops(source, q);
+  const total = ((sells ? detail.stock : source.drops) ?? []).length;
+  const note = sells ? stockNote(list.length, total)
+    : kind === "world" ? `Показано ${list.length} из ${total}. Общий список сайта: те же предметы падают и с других монстров.` : dropsNote(list.length, detail);
   return (
     <div className="bst-panel" role="tabpanel">
       <div className="bst-search small">
@@ -370,14 +388,24 @@ function Quests({ quests }: { quests: NpcQuest[] }) {
       </div>
       <ul className="bst-quests">
         {shown.map((x) => (
-          <li key={x.id}>
-            <span className="lv">{x.level || "—"}</span>
-            {open ? <button type="button" className="name" title="Открыть в «База данных → Задания»" onClick={() => open({ kind: "quest", id: x.id, name: x.name })}>{x.name}</button>
-              : <span className="name">{x.name}</span>}
-            <span className="zone">{x.zone}</span>
-            {(x.repeat || x.takes) && <span className="sub">
-              {x.repeat && <em className="rep">повтор.</em>}
-              {x.takes && <><em className="take">принимает</em>{x.giver && `выдаёт: ${x.giver}`}</>}
+          <li key={x.id} className={`mark-${x.mark}`}>
+            <QuestIcon mark={x.mark} size={24} />
+            <span className="main">
+              {open ? <button type="button" className="name" title="Открыть в «База данных → Задания»" onClick={() => open({ kind: "quest", id: x.id, name: x.name })}>{x.name}</button>
+                : <span className="name">{x.name}</span>}
+              <span className="sub">
+                <span>ур. <b className="lv">{x.level ? <CountUp value={x.level} /> : "—"}</b></span>
+                {x.zone && <span>{x.zone}</span>}
+                {x.repeat && <em className="rep">повтор.</em>}
+                {x.takes && <><em className="take">принимает</em>{x.giver && `выдаёт: ${x.giver}`}</>}
+              </span>
+            </span>
+            {x.rewards.length > 0 && <span className="bst-rws" aria-label="Награда">
+              {x.rewards.slice(0, 4).map((r, i) => (
+                <span key={i} className={`bst-rw bst-rw-${r.kind}`} title={`${r.name}: ${r.amount.toLocaleString("ru-RU")}`}>
+                  {r.icon ? <Icon name={r.icon} size={32} /> : <span className="icon blank" />}
+                  <i><CountUp value={r.amount} format={shortAmount} /></i>
+                </span>))}
             </span>}
           </li>
         ))}
@@ -393,7 +421,7 @@ function GoodBody({ item, sells }: { item: Detail; sells: boolean }) {
     <>
       <Pic path={item.icon_asset ?? item.icon} game={item.catalog_icon} className="bst-good-pic" />
       <span className="bst-good-text">
-        <b>{item.name}</b>
+        <b className="side-name"><span>{item.name}</span><SideBadge kind="item" id={item.item_id as string} /></b>
         <span>{[item.group, sells ? item.trade_mode : RARITY[item.rarity as string]].filter(Boolean).join(" · ")}</span>
       </span>
     </>

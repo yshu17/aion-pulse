@@ -7,6 +7,7 @@
  *                                           point_count, drop_count, has_profile, sold, dropped
  *   detail(all, id) -> card | null          the card's fields, its profile (stats, kb_*, trade_tabs …), stock, drops, points
  *   areas(all, id)                          the approximate spawn areas
+ *   locations(all) -> map_id[]              the zones some listed NPC stands in (the «Локация» filter's choices)
  */
 
 import { LOW_LEVEL, searchKey, type SearchOptions } from "../bestiary/store";
@@ -47,8 +48,9 @@ export async function search(all: All, options: SearchOptions = {}): Promise<[Ro
     const options = ["n.search_text LIKE ? ESCAPE '\\'", "n.sort_key LIKE ? ESCAPE '\\'"];
     params.push(like(term), like(folded));
     if (soldSearch) {
-      options.push("EXISTS (SELECT 1 FROM npc_stock s WHERE s.npc_id = n.id AND s.name_key LIKE ? ESCAPE '\\')");
-      params.push(like(folded));
+      options.push("EXISTS (SELECT 1 FROM npc_stock s WHERE s.npc_id = n.id AND s.name_key LIKE ? ESCAPE '\\')",
+        "EXISTS (SELECT 1 FROM vendor_item v JOIN item i ON i.id = v.item_id WHERE v.npc_id = n.id AND i.name_key LIKE ? ESCAPE '\\')");
+      params.push(like(folded), like(folded));
     }
     if (droppedBy.length) {
       const ids = new Set<string>();
@@ -77,8 +79,10 @@ export async function search(all: All, options: SearchOptions = {}): Promise<[Ro
     params.push(role);
   }
   if (map_id) {
-    clauses.push("EXISTS (SELECT 1 FROM npc_zone z WHERE z.npc_id = n.id AND z.map_id = ?)");
-    params.push(map_id);
+    // the zone list of the knowledge base and the points (an alias's too): either one puts the NPC in the zone
+    clauses.push("n.id IN (SELECT npc_id FROM npc_zone WHERE map_id = ? UNION SELECT npc_id FROM npc_point WHERE map_id = ? "
+      + "UNION SELECT a.npc_id FROM npc_alias a JOIN npc_point p ON p.npc_id = a.alias WHERE p.map_id = ?)");
+    params.push(map_id, map_id, map_id);
   }
   if (min_level !== null || max_level !== null) clauses.push("n.level IS NOT NULL");
   if (min_level !== null) { clauses.push("n.level >= ?"); params.push(min_level); }
@@ -104,7 +108,9 @@ export async function search(all: All, options: SearchOptions = {}): Promise<[Ro
       for (const hit of found) if (!by.has(String(hit.npc_id))) by.set(String(hit.npc_id), hit.name); // drop links hold numbers
       return by;
     };
-    const sold = soldSearch ? first(await all(`SELECT npc_id, name FROM npc_stock WHERE npc_id IN (${marks(ids.length)}) AND name_key LIKE ? ESCAPE '\\' ORDER BY length(name), ord`, [...ids, like(folded)])) : new Map();
+    const sold = soldSearch ? first(await all(`SELECT npc_id, name FROM (SELECT npc_id, name, 0 AS client, ord FROM npc_stock WHERE npc_id IN (${marks(ids.length)}) AND name_key LIKE ? ESCAPE '\\' `
+      + `UNION ALL SELECT v.npc_id, i.name, 1, v.rowid FROM vendor_item v JOIN item i ON i.id = v.item_id WHERE v.npc_id IN (${marks(ids.length)}) AND i.name_key LIKE ? ESCAPE '\\') `
+      + "ORDER BY client, length(name), ord", [...ids, like(folded), ...ids, like(folded)])) : new Map();
     for (const row of others) {
       row.sold = sold.get(row.id) ?? "";
       if (!row.sold) row.dropped = droppedBy.find(([, npcs]) => npcs.has(Number(row.id)))?.[0] ?? "";
@@ -117,13 +123,19 @@ export async function detail(all: All, npcId: string): Promise<Row | null> {
   const [row] = await all("SELECT * FROM npc WHERE id = ? AND listed = 1", [String(npcId)]);
   if (!row) return null;
   const dropIds = unpackIds(row.drops); // in the card's order
+  const worldIds = unpackIds(row.world_drops); // Legacy: the shared «Мировой дроп» list (an Empire base has no such column)
+  const listed = [...new Set([...dropIds, ...worldIds])];
   const [stock, items, points] = await Promise.all([
     all("SELECT s.item_id, s.name, s.rarity, s.level, s.icon, s.grp, s.trade_mode, i.icon AS catalog_icon, i.id IS NOT NULL AS in_db FROM npc_stock s LEFT JOIN item i ON i.id = CAST(s.item_id AS INTEGER) WHERE s.npc_id = ? ORDER BY s.ord", [row.id]),
-    dropIds.length ? all("SELECT id, name, grade AS rarity, drop_icon AS icon, icon AS catalog_icon FROM item WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(dropIds)]) : Promise.resolve([]),
+    listed.length ? all("SELECT id, name, grade AS rarity, drop_icon AS icon, icon AS catalog_icon FROM item WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(listed)]) : Promise.resolve([]),
     pointsOf(all, row.id),
   ]);
+  if (!stock.length) stock.push(...await clientStock(all, row.id));
   const byId = new Map(items.map((item) => [Number(item.id), item]));
-  const drops = dropIds.map((id) => byId.get(id) ?? { id, name: "", rarity: "", icon: "", catalog_icon: "", missing: true });
+  const asDrop = (id: number) => {
+    const d = byId.get(id) ?? { id, name: "", rarity: "", icon: "", catalog_icon: "", missing: true };
+    return { item_id: String(d.id), name: d.name, rarity: d.rarity, icon: d.icon, catalog_icon: d.catalog_icon, in_db: !d.missing };
+  };
   const profile = row.profile ? JSON.parse(row.profile) : {};
   return {
     ...profile,
@@ -131,9 +143,30 @@ export async function detail(all: All, npcId: string): Promise<Row | null> {
     title: row.title ?? "", description: row.description ?? "", race: row.race ?? "", faction: row.faction ?? "", kind: row.kind ?? "",
     rank: row.rank ?? "", level: row.level ?? "", hp_bar: row.hp_bar, icon_asset: row.icon ?? "",
     stock: stock.map((s) => ({ item_id: s.item_id, name: s.name, rarity: s.rarity, level: s.level, icon_asset: s.icon, catalog_icon: s.catalog_icon, group: s.grp, trade_mode: s.trade_mode, in_db: Boolean(s.in_db) })),
-    drops: drops.map((d) => ({ item_id: String(d.id), name: d.name, rarity: d.rarity, icon: d.icon, catalog_icon: d.catalog_icon, in_db: !d.missing })),
+    drops: dropIds.map(asDrop),
+    world_drops: worldIds.map(asDrop),
     points: points.map((p) => ({ map_id: p.map_id, gx: p.x, gy: p.y, gz: p.z, source: p.source })),
   };
+}
+
+const TRADE: Record<string, string> = {
+  trade_info: "Товары", abyss_trade_info: "За очки Бездны", coupon_trade_info: "За купоны",
+  extra_currency_trade_info: "За особую валюту", trade_in_trade_info: "Обмен", site_trade: "Товары",
+};
+
+/** The goods by the client's lists (vendor_item), in npc_stock's columns: the bestiary has none for Legacy. */
+async function clientStock(all: All, npcId: string): Promise<Row[]> {
+  const rows = await all("SELECT v.item_id, v.kind, i.name, i.grade AS rarity, i.level, i.icon AS catalog_icon FROM vendor_item v "
+    + "JOIN item i ON i.id = v.item_id WHERE v.npc_id = ? ORDER BY v.rowid", [npcId]);
+  return rows.map((r) => ({ item_id: String(r.item_id), name: r.name, rarity: r.rarity, level: r.level, icon: "", grp: TRADE[r.kind] ?? "Товары",
+    trade_mode: null, catalog_icon: r.catalog_icon, in_db: 1 }));
+}
+
+export async function locations(all: All): Promise<string[]> {
+  const rows = await all("SELECT s.map_id FROM (SELECT npc_id, map_id FROM npc_zone UNION SELECT npc_id, map_id FROM npc_point "
+    + "UNION SELECT a.npc_id, p.map_id FROM npc_alias a JOIN npc_point p ON p.npc_id = a.alias) s "
+    + "JOIN npc n ON n.id = s.npc_id WHERE n.listed = 1 AND n.service = 0 GROUP BY s.map_id");
+  return rows.map((r) => String(r.map_id));
 }
 
 export async function areas(all: All, npcId: string): Promise<Row[]> {

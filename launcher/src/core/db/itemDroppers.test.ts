@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { bestMap, dropperRows, dropperZones, filterDroppers, itemDroppers, mapPoints, UNKNOWN_ZONE, zoneCounts } from "./itemDroppers";
+import { bestMap, droppersByZone, rankCounts, dropperRows, dropperZones, filterDroppers, itemDroppers, mapPoints, UNKNOWN_ZONE, zoneCounts } from "./itemDroppers";
 import type { All } from "./npcPoints";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
@@ -75,5 +75,48 @@ describe("who drops an item", () => {
     expect(bestMap(list)).toEqual({ map_id: "210040000", points: 3, npcs: ["1", "2"], others: 1 });
     expect(bestMap(list.filter((n) => n.id === "4"))).toBeNull();
     expect(await mapPoints(all, ["1", "2"], "210040000")).toEqual([[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
+  });
+});
+
+describe("the ranks of who drops", () => {
+  const who = (id: string, name: string, rank: string, level = 50): Parameters<typeof filterDroppers>[0][number] =>
+    ({ id, name, level, rank, zones: ["Морхейм"], maps: {}, points: 0 });
+  const list = [who("1", "Волк", "Обычный"), who("2", "Дракон", "Легендарный"), who("3", "Страж", "Героический"),
+    who("4", "Орк", "Элитный"), who("5", "Тень", ""), who("6", "Орк", "Легендарный")];
+
+  it("counts the ranks present, the strongest first; an NPC without a rank counts as ordinary", () => {
+    expect(rankCounts(list)).toEqual([["Легендарный", 2], ["Героический", 1], ["Элитный", 1], ["Обычный", 2]]);
+  });
+
+  it("filters by a rank together with the other filters", () => {
+    expect(filterDroppers(list, { rank: "Легендарный" }).map((n) => n.id)).toEqual(["2", "6"]);
+    expect(filterDroppers(list, { rank: "Обычный" }).map((n) => n.id)).toEqual(["1", "5"]);
+    expect(filterDroppers(list, { rank: "Легендарный", query: "орк" }).map((n) => n.id)).toEqual(["6"]);
+  });
+
+  it("sorts by rank, the strongest first for direction 1, then by name", () => {
+    expect(dropperRows(list, false, "rank", 1).map((r) => r.name)).toEqual(["Дракон", "Орк", "Страж", "Орк", "Волк", "Тень"]);
+    expect(dropperRows(list, false, "rank", -1).map((r) => r.name)).toEqual(["Волк", "Тень", "Орк", "Страж", "Дракон", "Орк"]);
+  });
+
+  it("a row of several NPCs shows their strongest rank, a legendary one too", () => {
+    const rows = dropperRows(list, true, "name", 1);
+    expect(rows.find((r) => r.name === "Орк")!.rank).toBe("Легендарный");
+  });
+});
+
+describe("who drops a thing, zone by zone", () => {
+  it("lists the zones with their NPCs, each keeping the points of that zone only", () => {
+    const who = (id: string, zones: string[], maps: Record<string, number>) => ({ id, name: id, level: 1, rank: "", zones, maps, points: 0 });
+    const names: Record<string, string> = { a: "Ингисон", b: "Сарфан" };
+    const got = droppersByZone([who("1", ["Ингисон", "Сарфан"], { a: 2, b: 5 }), who("2", ["Сарфан"], { b: 1 }), who("3", [], {})], (m) => names[m]);
+    expect(got.map(([zone, list]) => [zone, list.map((d) => d.id)])).toEqual([["Сарфан", ["1", "2"]], ["Ингисон", ["1"]], [UNKNOWN_ZONE, ["3"]]]);
+    expect(got[1][1][0].maps).toEqual({ a: 2 });
+    expect(got[1][1][0].points).toBe(2);
+  });
+
+  it("puts an NPC with points where the points are, not in every zone written about it", () => {
+    const got = droppersByZone([{ id: "1", name: "1", level: 1, rank: "", zones: ["Теобомос", "Ингисон"], maps: { a: 3 }, points: 3 }], () => "Ингисон");
+    expect(got.map(([zone]) => zone)).toEqual(["Ингисон"]);
   });
 });

@@ -31,6 +31,7 @@
 .bst-pop.right { left: auto; right: 0; }
 .bst-pop li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .bst-pop li.cur { background: var(--pop-hover); }
+.bst-pop-extra { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-weight: 400; } .bst-pop-extra .side-badge { margin-left: 0; }
 .bst-pop li.on { color: var(--accent); font-weight: 600; }
 .presence.leaving > .bst-pop { animation: pop-out var(--t-leave) var(--ease-in) forwards; }
 .bst-reset { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px dashed var(--border-control); border-radius: 999px; background: none;
@@ -216,14 +217,32 @@
 .bst-quest-roles button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
 .bst-quests { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; max-height: 380px; overflow-y: auto; scrollbar-width: thin; }
 .bst-quests:empty { display: none; }
-.bst-quests li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 3px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.bst-quests li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 3px 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); transition: background .15s; }
 .bst-quests li:last-child { border-bottom: 0; } .bst-quests li:hover { background: var(--surface-2); }
-.bst-quests .lv { color: var(--muted); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.bst-quests .lv { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
 .bst-quests .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 600; }
 .bst-quests button.name { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .bst-quests button.name:hover { text-decoration: underline; } .bst-quests button.name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bst-quests .zone { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.bst-quests .sub { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.bst-quests .main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bst-quests .sub { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); font-size: 12px; }
+/* the rewards of a quest: the game's pictures, the amount short in the corner (docs/concepts/quest-card); own class names, «.chip» is the filter chips' */
+.bst-quests .bst-rws { display: flex; gap: 6px; }
+.bst-quests .bst-rw { position: relative; display: block; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; flex: none;
+  background: #0e0f12; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.bst-quests .bst-rw .icon { display: block; width: 32px !important; height: 32px !important; margin: 0; border-radius: 0; }
+.bst-quests .bst-rw i { position: absolute; right: 0; bottom: 0; padding: 0 3px; border-top-left-radius: 4px; font: 700 10.5px/13px "Segoe UI", sans-serif; font-style: normal;
+  color: #fff; background: rgba(0, 0, 0, .78); text-shadow: 0 1px 1px #000; letter-spacing: -.2px; font-variant-numeric: tabular-nums; }
+.bst-quests .bst-rw-gold { box-shadow: 0 0 0 1px rgba(245, 192, 70, .6); } .bst-quests .bst-rw-exp { box-shadow: 0 0 0 1px rgba(71, 209, 192, .6); }
+.bst-quests .bst-rw-ap { box-shadow: 0 0 0 1px rgba(230, 184, 74, .6); }
+/* a narrow card: the rewards go under the name, the name is never cut by them */
+.bst-quests { container-type: inline-size; }
+@container (max-width: 440px) {
+  .bst-quests li { grid-template-columns: 24px minmax(0, 1fr); }
+  .bst-quests li > .dbt-quest-icon { align-self: start; margin-top: 1px; }
+  .bst-quests .bst-rws { grid-column: 2; margin-top: 2px; }
+}
+.bst-quests .mark-gold button.name { color: #f3c04f; }
 .bst-quests em { font-style: normal; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; }
 .bst-quests em.rep { background: rgba(111, 155, 255, .16); color: #9db8ff; } .bst-quests em.take { background: rgba(95, 211, 141, .14); color: var(--success); }
 

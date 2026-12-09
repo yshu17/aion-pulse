@@ -47,18 +47,19 @@ def _zip(db: Path, target: Path) -> None:
                 out.write(chunk)
 
 
-def make_pack(db: Path, out_dir: Path, tag: str, repo: str, previous: dict | None, now: str) -> dict:
-    """The record of the pack of `db`; its zip is written to `out_dir` unless `previous` already describes the same content."""
+def make_pack(db: Path, out_dir: Path, tag: str, repo: str, previous: dict | None, now: str, prefix: str = "pulse-db") -> dict:
+    """The record of the pack of `db`; its zip is written to `out_dir` unless `previous` already describes the same content.
+    `prefix` names the zip («pulse-db», «pulse-legacy-db» for Aion Legacy): the database inside is always «pulse.db»."""
     content = _sha256(db)
     out_dir.mkdir(parents=True, exist_ok=True)
     if previous and previous.get("content") == content and (out_dir / previous.get("name", "")).is_file():
         return {**previous, "url": f"https://github.com/{repo}/releases/download/{tag}/{previous['name']}"}
-    temp = out_dir / "pulse-db-new.zip"
+    temp = out_dir / f"{prefix}-new.zip"
     _zip(db, temp)
     zip_sha = _sha256(temp)
-    name = f"pulse-db-{zip_sha[:12]}.zip"
+    name = f"{prefix}-{zip_sha[:12]}.zip"
     temp.replace(out_dir / name)
-    for old in out_dir.glob("pulse-db-*.zip"):  # an older pack is not kept: the folder holds what is to be uploaded
+    for old in out_dir.glob(f"{prefix}-*.zip"):  # an older pack is not kept: the folder holds what is to be uploaded
         if old.name != name:
             old.unlink()
     return {"schema": schema_of(db), "built": now, "content": content, "sha256": zip_sha, "size": (out_dir / name).stat().st_size,

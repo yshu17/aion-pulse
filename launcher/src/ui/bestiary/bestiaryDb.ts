@@ -1,6 +1,6 @@
 // The bestiary's data for the tab: the one game database pulse.db (core/db/bestiary.ts; the program reads it with Rust,
 // the dev page with sql.js, ui/db/pulseDb.ts) and the pictures of data/bestiary/icons.
-import { areas, detail, search } from "../../core/db/bestiary";
+import { areas, detail, locations, search } from "../../core/db/bestiary";
 import { npcQuests, type NpcQuest } from "../../core/db/npcQuests";
 import type { Row, SearchOptions } from "../../core/bestiary/store";
 import { pulseDb } from "../db/pulseDb";
@@ -33,6 +33,7 @@ export interface BestiaryClient {
   detail(npc: string): Promise<Row | null>;
   areas(npc: string): Promise<Row[]>;
   quests(npc: string): Promise<NpcQuest[]>;
+  locations(): Promise<string[]>;
 }
 
 let client: Promise<BestiaryClient | null> | null = null;
@@ -44,6 +45,7 @@ export function openBestiary(): Promise<BestiaryClient | null> {
     detail: (npc) => detail(all, npc),
     areas: (npc) => areas(all, npc),
     quests: (npc) => npcQuests(all, npc),
+    locations: () => locations(all),
   } satisfies BestiaryClient);
   return client;
 }

@@ -2,17 +2,21 @@
 // names together and «Показать на карте» for a row or for all that is listed (core/db/itemDroppers.ts, task 34).
 import { Fragment, useEffect, useState } from "react";
 
-import { bestMap, dropperRows, dropperZones, filterDroppers, itemDroppers, mapPoints, zoneCounts, type Dropper, type DropSort } from "../../core/db/itemDroppers";
+import { bestMap, dropperRows, dropperZones, filterDroppers, itemDroppers, mapPoints, rankCounts, zoneCounts, type Dropper, type DropSort } from "../../core/db/itemDroppers";
 import type { All } from "../../core/db/npcPoints";
 import { mapNames } from "../data";
 import { IconPin, IconSearch } from "../icons";
 import { zones } from "../map/mapData";
 import { useOpenMap, useOpenRef } from "../map/placeLink";
 import "./dropTable.css";
+import { ZoneBadge } from "../SideBadge";
+import { PickMenu } from "../bestiary/PickMenu";
 
 const SHORT = 8; // rows before «Показать всех», while nothing is searched or filtered
-const RANK: Record<string, string> = { "Элитный": "элит.", "Героический": "героич." };
+const RANK: Record<string, string> = { "Легендарный": "легенд.", "Элитный": "элит.", "Героический": "героич." };
+const RANK_CHIP: Record<string, string> = { "Легендарный": "Легендарные", "Героический": "Героические", "Элитный": "Элитные", "Обычный": "Обычные" };
 const mapName = (id: string) => zones[id]?.name ?? mapNames[id] ?? id;
+const mapIdOf = (name: string) => Object.keys(zones).find((id) => zones[id].name === name) ?? "";
 
 export function DropTable({ all, itemId, itemName, total }: { all: All; itemId: number; itemName: string; total: number }) {
   const open = useOpenRef();
@@ -20,6 +24,7 @@ export function DropTable({ all, itemId, itemName, total }: { all: All; itemId: 
   const [list, setList] = useState<Dropper[] | null>(null);
   const [query, setQuery] = useState("");
   const [zone, setZone] = useState("");
+  const [rank, setRank] = useState("");
   const [onlyMap, setOnlyMap] = useState(false);
   const [together, setTogether] = useState(true);
   const [sort, setSort] = useState<[DropSort, 1 | -1]>(["name", 1]);
@@ -27,7 +32,7 @@ export function DropTable({ all, itemId, itemName, total }: { all: All; itemId: 
   const [openRows, setOpenRows] = useState<string[]>([]);
   useEffect(() => {
     let alive = true;
-    setList(null); setQuery(""); setZone(""); setExpanded(false); setOpenRows([]);
+    setList(null); setQuery(""); setZone(""); setRank(""); setExpanded(false); setOpenRows([]);
     const names = Object.fromEntries(Object.entries(mapNames).map(([id, name]) => [id, zones[id]?.name ?? name]));
     itemDroppers(all, itemId, names).then((got) => alive && setList(got)).catch(() => alive && setList([]));
     return () => { alive = false; };
@@ -35,9 +40,11 @@ export function DropTable({ all, itemId, itemName, total }: { all: All; itemId: 
 
   if (!list) return <div className="dbt-box"><h5>Добыча<em>{total.toLocaleString("ru-RU")}</em></h5><p className="dbt-note">Загружаю, кто роняет…</p></div>;
 
-  const found = filterDroppers(list, { query, zone, onlyMap });
+  const found = filterDroppers(list, { query, zone, rank, onlyMap });
+  const ranks = rankCounts(list);
+  const zones_ = zoneCounts(list);
   const rows = dropperRows(found, together, sort[0], sort[1]);
-  const cut = !expanded && !query && !zone && !onlyMap && rows.length > SHORT;
+  const cut = !expanded && !query && !zone && !rank && !onlyMap && rows.length > SHORT;
   const shown = cut ? rows.slice(0, SHORT) : rows;
   const onMap = found.filter((d) => d.points > 0).length;
   const showOnMap = async (who: Dropper[], name: string) => {
@@ -72,10 +79,15 @@ export function DropTable({ all, itemId, itemName, total }: { all: All; itemId: 
       <div className="drops-checks">
         <label><input type="checkbox" checked={onlyMap} onChange={(e) => setOnlyMap(e.target.checked)} />Только с точками на карте</label>
         <label><input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} />Одинаковые вместе</label>
+        {ranks.length > 1 && head("rank", "Сначала по рангу", "drops-by-rank")}
       </div>
-      <div className="drops-chips" role="group" aria-label="Локация">
-        <button type="button" aria-pressed={!zone} onClick={() => setZone("")}>Все<b>{list.length}</b></button>
-        {zoneCounts(list).map(([z, n]) => <button key={z} type="button" aria-pressed={zone === z} onClick={() => setZone(zone === z ? "" : z)}>{z}<b>{n}</b></button>)}
+      <div className="drops-picks">
+        {ranks.length > 1 && <PickMenu id={`drop-rank-${itemId}`} label="Ранг" text={rank ? RANK_CHIP[rank] : "Любой ранг"} lit={!!rank} value={rank} onPick={setRank}
+          options={[["Любой ранг", ""], ...ranks.map(([r]): [string, string] => [RANK_CHIP[r] ?? r, r])]}
+          extra={(r) => (r ? ranks.find(([k]) => k === r)?.[1] : list.length)} />}
+        <PickMenu id={`drop-zone-${itemId}`} label="Локация" text={zone || "Все локации"} lit={!!zone} value={zone} onPick={setZone}
+          options={[["Все локации", ""], ...zones_.map(([z]): [string, string] => [z, z])]}
+          extra={(z) => (z ? <>{zones_.find(([k]) => k === z)?.[1]}<ZoneBadge mapId={mapIdOf(z)} /></> : list.length)} />
       </div>
       <div className={`drops-table${cut ? " short" : ""}`}>
         <div className="drops-row drops-th">{head("name", "NPC", "")}{head("level", "Ур.", "lv")}{head("zone", "Локация", "zn")}{head("points", "Карта", "pn")}</div>

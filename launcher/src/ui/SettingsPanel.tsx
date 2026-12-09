@@ -6,7 +6,9 @@ import type { Config } from "../core/settings/config";
 import { IconCheck, IconClose } from "./icons";
 import { UpdateRows } from "./UpdateNotice";
 import { DataSection } from "./DataSection";
+import { Sec } from "./Sec";
 import type { Boot } from "./useBoot";
+import { ServerDbs } from "./FirstRun";
 import { MAX_TOASTS_LIMIT } from "./useWatch";
 
 const MEDIA = "C:\\Windows\\Media\\"; // the Windows sounds to choose from
@@ -123,8 +125,7 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
         </div>
         <div className="pb">
           <UpdateRows />
-          <section className="sec">
-            <h3>Что искать в чате</h3>
+          <Sec id="search" title="Что искать в чате">
             <div className="lbl" id="kw-label">Ключевые слова</div>
             <div className="tags" aria-labelledby="kw-label">
               {cfg.keywords.map((k) => (
@@ -149,20 +150,18 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
                 </button>
               ))}
             </div>
-          </section>
+          </Sec>
 
-          <section className="sec">
-            <h3>Когда нашлось</h3>
+          <Sec id="found" title="Когда нашлось">
             <Toggle on={cfg.alert_mode === "nag"} label="Ждать «Принять»" hint="совпадение ждёт ответа и считается принятым или пропущенным"
               onChange={(on) => save({ alert_mode: on ? "nag" : "standard" })} />
             <Seconds value={cfg.react_sec} label="Время на реакцию" hint="потом совпадение считается пропущенным" min={5} max={600}
               onChange={(v) => save({ react_sec: v })} />
             <Seconds value={cfg.cooldown_sec} label="Не повторять одно и то же" hint="тот же ник с тем же текстом" min={0} max={3600}
               onChange={(v) => save({ cooldown_sec: v })} />
-          </section>
+          </Sec>
 
-          <section className="sec">
-            <h3>Звук и уведомления</h3>
+          <Sec id="sound" title="Звук и уведомления">
             <SoundPick id="sound" label="Звук находки" path={cfg.sound_path} sounds={sounds}
               onPath={(path) => save({ sound_path: path })} onTry={() => onTrySound("match")} />
             <Toggle on={cfg.sound_loop} label="Повторять, пока не примешь" hint="звук находки звучит по кругу, пока совпадение ждёт «Принять»"
@@ -187,18 +186,36 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               ))}
             </div>
             <div className="hint">У события можно поставить своё время в его форме.</div>
-          </section>
+          </Sec>
 
-          <section className="sec">
-            <h3>Чат</h3>
+          <Sec id="chat" title="Чат">
             <Seconds value={cfg.chat_minutes} label="История при запуске" hint="сколько минут чата показать сразу" min={0} max={180}
               unit="мин" onChange={(v) => save({ chat_minutes: v })} />
             <Seconds value={cfg.chat_keep_min} label="Хранить сообщения" hint="через сколько минут старые сообщения исчезают из ленты (0 — не убирать)" min={0} max={180}
               unit="мин" onChange={(v) => save({ chat_keep_min: v })} />
-          </section>
+          </Sec>
 
-          <section className="sec">
-            <h3>Игра</h3>
+          <Sec id="side" title="Метки стороны">
+            <Toggle on={cfg.side_vendors} label="У торговцев" hint="в карточках предметов и рецептов" onChange={(on) => save({ side_vendors: on })} />
+            <Toggle on={cfg.side_map} label="На карте и в сборе" hint="зоны, торговцы на карте, «Сбор на карте», зоны добычи" onChange={(on) => save({ side_map: on })} />
+            <div className="lbl"><span id="side-names">Названия сторон</span></div>
+            <div className="segmented" role="radiogroup" aria-labelledby="side-names">
+              {([[false, "Элы · Асмо"], [true, "Элийцы · Асмодиане"]] as [boolean, string][]).map(([full, label]) => (
+                <button key={label} type="button" role="radio" aria-checked={cfg.side_full === full} className={cfg.side_full === full ? "on" : ""}
+                  onClick={() => save({ side_full: full })}>{cfg.side_full === full && <Glide group="seg-side" />}<span>{label}</span></button>
+              ))}
+            </div>
+            <div className="hint">У предметов, заданий, титулов и рецептов метки видны всегда.</div>
+          </Sec>
+
+          <Sec id="server" title="Сервер">
+            <ServerDbs save={(server) => boot.saveNow({ server })} />
+            <Toggle on={cfg.chat_legacy} label="Чат на Legacy" hint="на Aion Legacy вкладка «Чат» и поиск по чату выключены; включи, чтобы искать и там"
+              onChange={(on) => save({ chat_legacy: on })} />
+            <div className="hint">У каждого сервера своя база, точки NPC и расписание; карта со сбором и крафтом общая. Окно перезапустится.</div>
+          </Sec>
+
+          <Sec id="game" title="Игра">
             <Toggle on={cfg.game_check} label="Проверять, запущена ли игра" hint="нет процесса Aion — слежение останавливается и приходит уведомление"
               onChange={(on) => save({ game_check: on })} />
             <div className="lbl"><label htmlFor="game">Папка игры</label></div>
@@ -210,7 +227,7 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               {logState === "found" ? `Chat.log найден: ${boot.chatLog}` : logState === "missing"
                 ? `Не найден: ${boot.chatLog}. Проверь папку игры.` : logState === "checking" ? "Проверяю…" : "В браузере файлов нет: демо-чат"}
             </div>
-          </section>
+          </Sec>
 
           <DataSection />
 

@@ -10,6 +10,8 @@ import { Game, GAME_CHECK_SEC, gameStep } from "./gameWatch";
 import { AsyncLogFeed } from "./logFeed";
 import { makeSound } from "./sound";
 import type { Boot } from "./useBoot";
+import { chatOn } from "../core/settings/server";
+import { currentServer } from "./serverChoice";
 
 export type AlertState = "accepted" | "missed";
 
@@ -79,6 +81,7 @@ export function useWatch(boot: Boot): Watch {
   const demo = boot.platform === null;
   const cfg = boot.config;
   const nag = cfg.alert_mode === "nag";
+  const chatEnabled = chatOn(currentServer, cfg.chat_legacy); // Legacy: the chat search is off unless its switch is on
   const core = useMemo(() => {
     const session = new WatchSession(itemNames, mapNames, questNames, {
       keywords: cfg.keywords, mode: cfg.search_mode,
@@ -210,14 +213,14 @@ export function useWatch(boot: Boot): Watch {
       addRows(lines, session.history(lines, now()).entries, true);
       sync();
     }
-    if (!watching) return;
+    if (!watching || !chatEnabled) return;
     const timer = setInterval(() => take([demoLine(step.current++, new Date())]), DEMO_STEP_MS);
     return () => clearInterval(timer);
-  }, [demo, watching, session, take, sync, addRows]);
+  }, [demo, watching, chatEnabled, session, take, sync, addRows]);
 
   useEffect(() => { // the program: Chat.log, read every poll_interval_ms while watching
     const files = boot.platform;
-    if (files === null || !watching) return;
+    if (files === null || !watching || !chatEnabled) return;
     const path = boot.chatLog;
     const feed = new AsyncLogFeed({ size: () => files.fileSize(path), read: (p, n) => files.readRange(path, p, n) },
       historyMinutes(cfg.history_min, cfg.chat_minutes, cfg.chat_keep_min), wallClock); // one feed: the longer of the two histories, no older than the feed keeps
@@ -244,12 +247,12 @@ export function useWatch(boot: Boot): Watch {
     poll();
     const timer = setInterval(poll, Math.max(200, cfg.poll_interval_ms));
     return () => { alive = false; clearInterval(timer); session.stop(); };
-  }, [boot.platform, boot.chatLog, watching, cfg.history_min, cfg.chat_minutes, cfg.chat_keep_min, cfg.poll_interval_ms, session, take, setSource, addRows]);
+  }, [boot.platform, boot.chatLog, watching, chatEnabled, cfg.history_min, cfg.chat_minutes, cfg.chat_keep_min, cfg.poll_interval_ms, session, take, setSource, addRows]);
 
   /** One look at the game process; acts on the answer as Pulse does (stop and warn once, clear when it is back). */
   const checkGame = useCallback(async (): Promise<Game> => {
     const files = boot.platform;
-    if (files === null || !cfg.game_check) { setGame(null); return null; }
+    if (files === null || !cfg.game_check || !chatEnabled) { setGame(null); return null; }
     let running: Game = null;
     try { running = await files.gameRunning(); } catch { running = null; }
     setGame(running);
@@ -258,7 +261,7 @@ export function useWatch(boot: Boot): Watch {
     if (step.warn) { warned.current = true; bridge.gameRunning(false); if (!quiet) chime(); }
     if (step.clear) { warned.current = false; bridge.gameRunning(true); }
     return running;
-  }, [boot.platform, cfg.game_check, bridge, chime, quiet, setWatching]);
+  }, [boot.platform, cfg.game_check, chatEnabled, bridge, chime, quiet, setWatching]);
 
   useEffect(() => { // while the program runs: is the game still there?
     if (boot.platform === null) return;

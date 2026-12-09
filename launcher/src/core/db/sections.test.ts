@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import type { All } from "./npcPoints";
-import { bandOptions, LEVEL_BANDS, levelBounds, searchFold, sectionCounts, sectionGrades, sectionKinds, sectionPage } from "./sections";
+import { bandOptions, LEVEL_BANDS, levelBounds, professionChips, searchFold, sectionCounts, sectionGrades, sectionKinds, sectionPage } from "./sections";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
 
@@ -176,5 +176,13 @@ describe("level from … to … (task 11)", () => {
     expect(levelBounds("55", "40")).toEqual({ levelMin: 40, levelMax: 55 });
     expect(levelBounds("abc", "-3")).toEqual({});
     expect(levelBounds("12.7", "")).toEqual({ levelMin: 12 });
+  });
+});
+
+describe("the professions of the recipes", () => {
+  it("come in the user's order with their counts; one with nothing found stays at 0", () => {
+    expect(professionChips([["tailoring", 9], ["weaponsmith", 2], ["convert", 4]])).toEqual([
+      ["weaponsmith", "Оружейка", 2], ["armorsmith", "Кузнец", 0], ["tailoring", "Портняжка", 9], ["handiwork", "Ювелирка", 0],
+      ["alchemy", "Алхимия", 0], ["cooking", "Кулинария", 0], ["convert", "Обработка", 4]]);
   });
 });

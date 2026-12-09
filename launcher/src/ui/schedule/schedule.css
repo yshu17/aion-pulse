@@ -307,3 +307,4 @@
 
 @keyframes sch-plus-menu { from { opacity: 0; transform: translateX(-50%) translateY(-4px) scale(.95); } to { opacity: 1; transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .sch-plus .plus, .sch-plus .line, .sch-plus .pick { animation: none; } }
+.sch-nobase { margin: 8px 12px 0; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: 13px; }

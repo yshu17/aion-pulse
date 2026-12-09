@@ -1,14 +1,16 @@
 // The dev page's way to data/pulse.db (the program reads the file in Rust: pulseDb.ts). Loaded only when import.meta.env.DEV.
 import type { All } from "../../core/db/npcPoints";
+import { currentServer } from "../serverChoice";
 
 // the dev page only: the file comes from the dev server (dropped from the program's build)
 const devDb = import.meta.env.DEV
-  ? import.meta.glob("../../../../data/pulse.db", { query: "?url", import: "default" }) as Record<string, () => Promise<string>>
+  ? import.meta.glob("../../../../data/pulse{,_legacy}.db", { query: "?url", import: "default" }) as Record<string, () => Promise<string>>
   : {};
 
 /** The database of the dev page: data/pulse.db from the dev server, opened by sql.js in a worker. */
 export async function workerAll(): Promise<All | null> {
-  const load = devDb["../../../../data/pulse.db"];
+  const file = { empire: "pulse", legacy: "pulse_legacy" }[currentServer];
+  const load = devDb[`../../../../data/${file}.db`];
   if (!load) return null;
   const bytes = await (await fetch(await load())).arrayBuffer();
   const worker = new Worker(new URL("./dbWorker.ts", import.meta.url), { type: "module" });

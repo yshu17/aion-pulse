@@ -58,6 +58,12 @@ describe("poiLinks", () => {
     expect((await poiLinks(sample(), "Лана", "210010000", [])).npc).toEqual({ id: "200", name: "Лана", sells: true });
   });
 
+  it("says so by the client's lists too (Legacy has no bestiary goods)", async () => {
+    const all = sample();
+    await all("INSERT INTO vendor_item VALUES ('100', 901, 'trade_info')");
+    expect((await poiLinks(all, "Анорамас", "210010000", [])).npc?.sells).toBe(true);
+  });
+
   it("names the quests by id, the one the point's NPC gives first; an unknown name has no link", async () => {
     const links = await poiLinks(sample(), "Анорамас", "210010000", ["Заразная мюта", "Истребление мют", "Нет такого"]);
     expect(links.quests).toEqual({ "Заразная мюта": "12", "Истребление мют": "11" });

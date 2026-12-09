@@ -10,6 +10,7 @@ import { useOpenRef } from "./map/placeLink";
 import { m } from "motion/react";
 import { useOpenItem } from "./ItemCard";
 import { row as rowIn } from "./fx";
+import { SideBadge } from "./SideBadge";
 
 const SHOWN_PER_GROUP = 80;
 const OPEN_AT_START = "Рудра и Фланас"; // the other groups start folded: the list is long
@@ -132,7 +133,7 @@ const ItemsList = memo(function ItemsList({ browser, version, query, searchFolde
         <span className="box" />
       </span>
       <Icon name={item.icon} />
-      <span className={`name g-${item.grade}`}><Marked text={item.name} query={query} /></span>
+      <span className={`name side-name g-${item.grade}`}><span><Marked text={item.name} query={query} /></span><SideBadge kind="item" id={item.id} /></span>
       <span className="lvl">{item.level}</span>
       <button type="button" className="peek" aria-label={`Описание: ${item.name}`} title="Открыть описание"
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); peek(item.id, e.clientX, e.clientY); }}>

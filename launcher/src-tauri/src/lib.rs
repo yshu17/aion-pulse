@@ -276,6 +276,27 @@ const DB_ROWS: usize = 250_000; // the biggest answer a screen asks for (all the
 const DB_SCHEMA_SUPPORTED: std::ops::RangeInclusive<i64> = 9..=9;
 /// The record of the newest database pack: a file of this project's releases (tools/pack_pulse_db.py makes it, docs/ADR-003).
 const DB_MANIFEST: &str = "https://github.com/yshu17/aion-pulse/releases/download/db-latest/db_pack.json";
+/// The same record for the Aion Legacy database (tools/pack_pulse_db.py --server legacy).
+const DB_MANIFEST_LEGACY: &str = "https://github.com/yshu17/aion-pulse/releases/download/db-latest/db_pack_legacy.json";
+
+/// Where a game server's database lives: its file in `data` (the developer's build, an older Pulse+.exe that carried it),
+/// the record of that file's pack beside it, the folder of its downloaded pack in `home` (always holding `pulse.db`), and
+/// the release record of its newest pack. The program comes without a database (docs/concepts/first-run): the first start
+/// asks which server and downloads that one.
+#[derive(Debug, PartialEq)]
+struct ServerDb {
+    file: &'static str,
+    record: &'static str,
+    home: &'static str,
+    manifest: &'static str,
+}
+
+fn server_db(server: &str) -> ServerDb {
+    match server_db_file(server) {
+        Some(file) => ServerDb { file, record: "db_pack_legacy.json", home: "db-legacy", manifest: DB_MANIFEST_LEGACY },
+        None => ServerDb { file: PULSE_DB, record: "db_pack.json", home: "db", manifest: DB_MANIFEST },
+    }
+}
 
 /// A database pack: its zip (size, SHA-256, where it lives), the schema of the database in it and when it was built («2026-11-11T02:37:53Z»:
 /// texts of this shape compare as times).
@@ -296,17 +317,17 @@ fn read_pack(path: &Path) -> Option<DbPack> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
-/// The database that came with the program: `data/pulse.db` next to it or in a folder above it, with the record of its pack
-/// (`data/db_pack.json`, made by tools/pack_pulse_db.py) when there is one.
-fn bundled_db() -> Option<(PathBuf, Option<DbPack>)> {
+/// The database that came with the program: the server's file in `data` next to it or in a folder above it, with the record
+/// of its pack (`data/db_pack.json`, made by tools/pack_pulse_db.py) when there is one.
+fn bundled_db(db: &ServerDb) -> Option<(PathBuf, Option<DbPack>)> {
     let exe = std::env::current_exe().ok()?;
-    let data = exe.ancestors().skip(1).map(|dir| dir.join("data")).find(|dir| dir.join(PULSE_DB).is_file())?;
-    Some((data.join(PULSE_DB), read_pack(&data.join("db_pack.json"))))
+    let data = exe.ancestors().skip(1).map(|dir| dir.join("data")).find(|dir| dir.join(db.file).is_file())?;
+    Some((data.join(db.file), read_pack(&data.join(db.record))))
 }
 
-/// The pack the program downloaded: `home/db/pulse.db` with its record `home/db/pack.json` (written last).
-fn installed_db() -> Option<(PathBuf, DbPack)> {
-    let dir = home_dir()?.join("db");
+/// The pack the program downloaded: `home/<db.home>/pulse.db` with its record `pack.json` there (written last).
+fn installed_db(db: &ServerDb) -> Option<(PathBuf, DbPack)> {
+    let dir = home_dir()?.join(db.home);
     let file = dir.join(PULSE_DB);
     if !file.is_file() {
         return None;
@@ -329,12 +350,32 @@ fn choose_db(bundled: Option<(PathBuf, Option<DbPack>)>, installed: Option<(Path
     bundled.map(|(path, pack)| (path, pack.map(|p| p.built)))
 }
 
-/// Where pulse.db is: `PULSE_DB` (a file, for tests), else the newest of the downloaded pack and `data/pulse.db` (see `choose_db`).
-fn pulse_db_path() -> Option<PathBuf> {
+/// The database file of a game server (the setting `server` of config.json, launcher/src/core/settings/server.ts): Aion
+/// Empire reads pulse.db (with its packs), Legacy its own file built from the Legacy client, beside it in `data`; the
+/// removed hybrid reads Legacy (as serverOf in server.ts). None for Empire or an unknown value.
+fn server_db_file(server: &str) -> Option<&'static str> {
+    match server {
+        "legacy" | "hybrid" => Some("pulse_legacy.db"),
+        _ => None,
+    }
+}
+
+/// The server chosen in config.json («empire» when there is no file or no such setting).
+fn configured_server(app: &AppHandle) -> String {
+    config_dir(app).ok().and_then(|dir| fs::read(dir.join("config.json")).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|config| config.get("server").and_then(|v| v.as_str()).map(str::to_owned))
+        .unwrap_or_else(|| "empire".into())
+}
+
+/// Where the database is: `PULSE_DB` (a file, for tests); else the newest of the server's downloaded pack and its file in
+/// `data` (see `choose_db`).
+fn pulse_db_path(server: &str) -> Option<PathBuf> {
     if let Ok(file) = std::env::var("PULSE_DB") {
         return Some(PathBuf::from(file));
     }
-    choose_db(bundled_db(), installed_db()).map(|(path, _)| path)
+    let db = server_db(server);
+    choose_db(bundled_db(&db), installed_db(&db)).map(|(path, _)| path)
 }
 
 /// Is this record a pack to take? Ok(true): newer than `current` and one this program can read; Ok(false): not newer; Err: the record is not usable.
@@ -352,9 +393,9 @@ fn pack_wanted(pack: &DbPack, current: Option<&str>) -> Result<bool, String> {
 }
 
 /// The record of the newest pack, from the release (a few KB; a failure is the caller's to show or to ignore: no network is not an error).
-fn fetch_db_manifest() -> Result<DbPack, String> {
+fn fetch_db_manifest(manifest: &str) -> Result<DbPack, String> {
     let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).build();
-    let response = agent.get(DB_MANIFEST).set("User-Agent", "Pulse").call().map_err(|e| e.to_string())?;
+    let response = agent.get(manifest).set("User-Agent", "Pulse").call().map_err(|e| e.to_string())?;
     let mut body = String::new();
     response.into_reader().take(100_000).read_to_string(&mut body).map_err(|e| e.to_string())?;
     serde_json::from_str(&body).map_err(|e| format!("the pack's record does not read: {e}"))
@@ -386,15 +427,25 @@ struct DbPackStatus {
     can_install: bool,
     /// Why there is no answer (no network, an unreadable record); the screen keeps quiet about it.
     error: String,
+    /// The server asked about («empire» or «legacy»).
+    server: String,
+    /// This server has a database on this computer (downloaded or next to the program).
+    present: bool,
 }
 
-/// Is a newer database pack on the release? Asked once a little after the start; no network just means no.
+/// Is a newer database pack of a server on the release (the configured one when `server` is not given)? Asked once a little
+/// after the start, and by the first start and the settings for each server; no network just means no.
 #[tauri::command]
-async fn db_pack_status() -> DbPackStatus {
-    tauri::async_runtime::spawn_blocking(|| {
-        let current = choose_db(bundled_db(), installed_db()).and_then(|(_, built)| built).unwrap_or_default();
-        let mut status = DbPackStatus { current: current.clone(), can_install: home_dir().is_some(), ..Default::default() };
-        match fetch_db_manifest().and_then(|pack| pack_wanted(&pack, (!current.is_empty()).then_some(current.as_str())).map(|wanted| (pack, wanted))) {
+async fn db_pack_status(app: AppHandle, server: Option<String>) -> DbPackStatus {
+    let server = server.unwrap_or_else(|| configured_server(&app));
+    let server = if server_db_file(&server).is_some() { "legacy".to_string() } else { "empire".to_string() };
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = server_db(&server);
+        let chosen = choose_db(bundled_db(&db), installed_db(&db));
+        let present = std::env::var("PULSE_DB").is_ok() || chosen.as_ref().is_some_and(|(path, _)| path.is_file());
+        let current = chosen.and_then(|(_, built)| built).unwrap_or_default();
+        let mut status = DbPackStatus { current: current.clone(), can_install: home_dir().is_some(), server, present, ..Default::default() };
+        match fetch_db_manifest(db.manifest).and_then(|pack| pack_wanted(&pack, (!current.is_empty()).then_some(current.as_str())).map(|wanted| (pack, wanted))) {
             Ok((pack, wanted)) => { status.available = wanted; status.size = pack.size; status.built = pack.built; }
             Err(error) => status.error = error,
         }
@@ -476,11 +527,13 @@ fn query_db(db: &rusqlite::Connection, sql: &str, params: &[serde_json::Value]) 
 
 /// A reading query on pulse.db for the screens' repositories (launcher/src/core/db); `ENOENT` when there is no database.
 #[tauri::command]
-async fn db_query(sql: String, params: Vec<serde_json::Value>) -> Result<DbAnswer, String> {
+async fn db_query(app: AppHandle, sql: String, params: Vec<serde_json::Value>) -> Result<DbAnswer, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut held = PULSE.lock().map_err(|e| e.to_string())?;
         if held.is_none() {
-            let path = pulse_db_path().filter(|path| path.is_file()).ok_or_else(|| format!("ENOENT: {PULSE_DB}"))?;
+            let server = configured_server(&app);
+            let name = server_db_file(&server).unwrap_or(PULSE_DB);
+            let path = pulse_db_path(&server).filter(|path| path.is_file()).ok_or_else(|| format!("ENOENT: {name}"))?;
             adopt_staged_db(&path);
             let db = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)
                 .map_err(|e| e.to_string())?;
@@ -490,6 +543,14 @@ async fn db_query(sql: String, params: Vec<serde_json::Value>) -> Result<DbAnswe
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Close the open database: the next query opens the file of the server config.json names now (the settings call it
+/// after the server changed, then reload the window).
+#[tauri::command]
+fn db_reset() -> Result<(), String> {
+    *PULSE.lock().map_err(|e| e.to_string())? = None;
+    Ok(())
 }
 
 /// Move and resize the overlay window in one step (physical pixels). Two separate calls (position, then size) show one
@@ -800,19 +861,20 @@ fn put_maps_in_place(home: &Path, stage: &Path) -> Result<(), String> {
 static DB_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Download the newest database pack (progress in «db-progress» events), check its size, SHA-256 and the database in it, and
-/// put it in `home/db` in place of the pack before. The connection to the old file is closed first; the screens read again
+/// put it in the server's folder of `home` (`db`, `db-legacy`) in place of the pack before. The connection to the old file is closed first; the screens read again
 /// after this returns (the page reloads). Nothing is replaced when a check fails.
 #[tauri::command]
-async fn db_pack_install(app: AppHandle) -> Result<(), String> {
+async fn db_pack_install(app: AppHandle, server: Option<String>) -> Result<(), String> {
     use std::sync::atomic::Ordering;
     let home = home_dir().ok_or("this copy was not started from Pulse+.exe: the database comes with the program's data")?;
     if DB_BUSY.swap(true, Ordering::SeqCst) {
         return Err("the database is already coming".into());
     }
     let events = app.clone();
+    let db = server_db(&server.unwrap_or_else(|| configured_server(&app)));
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let pack = fetch_db_manifest()?;
-        let current = choose_db(bundled_db(), installed_db()).and_then(|(_, built)| built);
+        let pack = fetch_db_manifest(db.manifest)?;
+        let current = choose_db(bundled_db(&db), installed_db(&db)).and_then(|(_, built)| built);
         if !pack_wanted(&pack, current.as_deref())? {
             return Err("the database is up to date".into());
         }
@@ -827,7 +889,7 @@ async fn db_pack_install(app: AppHandle) -> Result<(), String> {
         check_db_file(&stage.join(PULSE_DB), &pack)?;
         fs::write(stage.join("pack.json"), serde_json::to_vec_pretty(&pack).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; // last: the folder is whole
         *PULSE.lock().map_err(|e| e.to_string())? = None; // nothing holds the old file open
-        swap_dir(&home.join("db"), &stage, &home.join("db-old"))?;
+        swap_dir(&home.join(db.home), &stage, &home.join(format!("{}-old", db.home)))?;
         let _ = fs::remove_dir_all(&work);
         Ok(())
     })
@@ -942,14 +1004,14 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![config_path, game_running, pulse_config_candidates, windows_sounds, maps_dir, read_text, file_size, read_range, write_text, http_fetch, db_query, db_pack_status, db_pack_install, overlay_bounds, overlay_clip, update_status, update_install, bestiary_dir, maps_status, maps_install])
+        .invoke_handler(tauri::generate_handler![config_path, game_running, pulse_config_candidates, windows_sounds, maps_dir, read_text, file_size, read_range, write_text, http_fetch, db_query, db_reset, db_pack_status, db_pack_install, overlay_bounds, overlay_clip, update_status, update_install, bestiary_dir, maps_status, maps_install])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{adopt_staged_db, check_db_file, choose_db, pack_wanted, swap_dir, DbPack, DB_SCHEMA_SUPPORTED, allowed_url, has_game, inside, put_maps_in_place, query_db, reading_sql, split_ranges, unzip_safe, update_url_ok, MapsPack};
+    use super::{server_db, server_db_file, ServerDb, DB_MANIFEST, DB_MANIFEST_LEGACY, adopt_staged_db, check_db_file, choose_db, pack_wanted, swap_dir, DbPack, DB_SCHEMA_SUPPORTED, allowed_url, has_game, inside, put_maps_in_place, query_db, reading_sql, split_ranges, unzip_safe, update_url_ok, MapsPack};
     use std::io::Write;
     use std::path::Path;
 
@@ -1144,6 +1206,20 @@ mod tests {
         assert_eq!(choose_db(None, installed("2026-11-10T00:00:00Z", 9)).unwrap().0, std::path::PathBuf::from("installed.db"));
         assert_eq!(choose_db(bundled(), None).unwrap().1.as_deref(), Some("2026-11-01T00:00:00Z"));
         assert!(choose_db(None, None).is_none());
+        assert_eq!(server_db_file("legacy"), Some("pulse_legacy.db"));
+        assert_eq!(server_db_file("hybrid"), Some("pulse_legacy.db")); // the removed hybrid: Legacy, like serverOf
+        assert_eq!(server_db_file("legacy50"), None); // the removed Legacy 1.0 choice
+        assert_eq!(server_db_file("empire"), None);
+        assert_eq!(server_db_file("anything"), None);
+    }
+
+    #[test]
+    fn each_server_has_its_own_database_folder_and_release_record() {
+        assert_eq!(server_db("empire"), ServerDb { file: "pulse.db", record: "db_pack.json", home: "db", manifest: DB_MANIFEST });
+        assert_eq!(server_db("legacy"), ServerDb { file: "pulse_legacy.db", record: "db_pack_legacy.json", home: "db-legacy", manifest: DB_MANIFEST_LEGACY });
+        assert_eq!(server_db("hybrid").home, "db-legacy");
+        assert_eq!(server_db("anything").home, "db");
+        assert!(super::update_url_ok(&DB_MANIFEST_LEGACY.replace("db_pack_legacy.json", "pulse-legacy-db-aaaaaaaaaaaa.zip")));
     }
 
     #[test]

@@ -33,17 +33,17 @@
 .dbt .g-unique { color: var(--grade-unique); } .dbt .g-epic { color: var(--grade-epic); } .dbt .g-mythic { color: var(--grade-mythic); }
 .dbt .g-finality { color: var(--grade-finality); } .dbt .g-junk { color: var(--muted); }
 
-.dbt-detail { min-height: 0; min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; overflow: auto; scrollbar-width: thin; }
-.dbt-card { display: flex; gap: 18px; align-items: flex-start; }
+.dbt-detail { container: dbt-detail / inline-size; min-height: 0; min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; overflow: auto; scrollbar-width: thin; }
+.dbt-card { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
 .item-card.in-db { position: static; flex: none; width: 392px; max-width: 100%; overflow: visible; }
 .item-card.in-db .ic-title { position: static; cursor: default; }
 .item-card dd.mark-up { color: #6fd26a; } .item-card dd.mark-dn { color: #ff6b5e; }
-.dbt-side { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 12px; }
+.dbt-side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .dbt-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .dbt-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
   border: 1px solid color-mix(in srgb, currentColor 40%, transparent); background: color-mix(in srgb, currentColor 12%, transparent); }
 .dbt-tag.plain { color: var(--muted); }
-.dbt-box { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); font-size: 13px; }
+.dbt-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); font-size: 13px; }
 .dbt-box h5 { margin: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .dbt-li { display: flex; justify-content: space-between; gap: 10px; } .dbt-li span { color: var(--muted); white-space: nowrap; }
 .dbt-li b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -73,8 +73,6 @@
 .dbt-made-title { margin: 6px 0 4px; color: var(--muted); font-size: 12px; }
 .item-card ul.dbt-parts { padding-left: 0; margin: 0; } .item-card .dbt-parts li { list-style: none; padding-left: 0; } .item-card .dbt-parts li::before { content: none; }
 /* quests: the mark (the map's quest icon, gold for the campaign), the NPCs, the steps */
-.dbt-quest-icon { display: inline-grid; place-items: center; flex: none; }
-.dbt-quest-icon img { width: 100%; height: 100%; object-fit: contain; }
 .dbt-gold { color: #f3c04f; } .dbt-blue { color: #6fb2ff; } .dbt-darkblue { color: #6b8cff; } .dbt-pink { color: #ff7ac8; }
 .dbt-quest .item-card.in-db { width: min(640px, 100%); }
 .dbt-quest-title { align-items: center; gap: 10px; }
@@ -134,3 +132,99 @@
   background: none; color: var(--muted); cursor: pointer; }
 .dbt-range .x:hover { color: var(--text); background: var(--surface-3); }
 .dbt-range .x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* a lucky craft's result, and the lists of an item's card */
+.dbt-crit { margin: 8px 0 2px; padding: 0 10px 8px; border: 1px solid #6b5522; border-radius: 8px; background: #1d1809; } .dbt-crit .dbt-made-title { color: var(--grade-unique); }
+.dbt-used > .side-name { flex: 1; } .dbt-box .drops-pin { flex: none; }
+/* «Выбить рецепт»: the zones fold, each with its NPCs */
+.dbt-zone > summary { display: flex; align-items: center; gap: 10px; padding: 4px 0; cursor: pointer; list-style: none; }
+.dbt-zone > summary::-webkit-details-marker { display: none; }
+.dbt-zone > summary::before { content: "▸"; color: var(--muted); }
+.dbt-zone[open] > summary::before { content: "▾"; }
+.dbt-zone > summary > b { margin-right: auto; }
+.dbt-zone > summary > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.dbt-zone > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 5px; }
+.dbt-zone > .dbt-li { padding-left: 18px; }
+.dbt-zone > .dbt-li > span { margin-left: auto; }
+/* the recipes: a chip for each profession */
+.dbt-profs { display: flex; flex-wrap: wrap; gap: 8px; }
+.dbt-profs .dbt-sec:disabled { opacity: .45; cursor: default; }
+/* an item with long lists (docs/concepts/item-right, variant В): the tooltip and where to get it on the left, the lists on
+   the right, each column scrolls on its own; a narrow card puts them one under the other */
+.dbt-main { flex: none; display: flex; flex-direction: column; gap: 12px; max-width: 100%; }
+.dbt-split { display: grid; grid-template-columns: minmax(0, 392px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; height: 100%; }
+.dbt-split > .dbt-main, .dbt-aside { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.dbt-split > .dbt-main { padding-right: 2px; } .dbt-split .item-card.in-db { width: 100%; }
+.dbt-aside { display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+@container dbt-detail (max-width: 700px) {
+  .dbt-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; }
+  .dbt-split > .dbt-main, .dbt-aside { overflow: visible; }
+  .dbt-usedlist { max-height: 420px; }
+}
+/* «Где взять»: a verb on the left says how, the answer on the right */
+.dbt-get { gap: 0; }
+.dbt-get > h5 { margin-bottom: 4px; }
+.dbt-how { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; padding: 9px 0; border-top: 1px solid var(--border); }
+.dbt-get > h5 + .dbt-how { border-top: 0; padding-top: 4px; }
+.dbt-how > b { color: var(--muted); font-weight: 600; font-size: 12.5px; padding-top: 1px; }
+.dbt-how > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
+.dbt-how .dbt-li { flex-wrap: wrap; row-gap: 0; }
+.dbt-src > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; border-radius: 6px; }
+.dbt-src > summary::-webkit-details-marker { display: none; }
+.dbt-src > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dbt-src > summary img { flex: none; width: 24px; height: 24px; object-fit: contain; }
+.dbt-src > summary > span { display: flex; flex-direction: column; min-width: 0; }
+.dbt-src > summary small { color: var(--muted); font-size: 12px; }
+.dbt-src + .dbt-src { padding-top: 7px; border-top: 1px dashed var(--border); }
+.dbt-src:not([open]) > summary::after { content: "▸"; margin-left: auto; color: var(--muted); }
+.dbt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; margin-top: 7px; }
+.dbt-tile { display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.dbt-tile:hover:not(:disabled) { border-color: var(--place); } .dbt-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dbt-tile:disabled { cursor: default; opacity: .6; }
+.dbt-tile span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbt-tile em { flex: none; font-style: normal; color: var(--place); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dbt-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #a9aeb8; }
+.dbt-dot.side-light { background: #b9ee4e; } .dbt-dot.side-dark { background: #4f9be8; }
+/* «Нужен в рецептах»: its own scrolling list, a skill level as a heading that stays on top */
+.dbt-usedpanel { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; } /* as tall as its rows, at most the column */
+.dbt-usedlist.long { min-height: 220px; }
+.dbt-usedlist { flex: 1; }
+.dbt-profs.small { gap: 6px; } .dbt-profs.small .dbt-sec { height: 26px; padding: 0 10px; font-size: 12px; }
+.dbt-usedpanel .bst-search.small { max-width: none; }
+.dbt-usedlist { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; padding-right: 6px; }
+.dbt-lvl { position: sticky; top: 0; z-index: 1; padding: 6px 0 3px; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.dbt-urow { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; }
+.dbt-urow > .side-name { flex: 1; }
+.dbt-urow > small { flex: none; color: var(--muted); font-size: 12px; }
+
+/* the quest card, kept as it was and made better (docs/concepts/quest-card/quest-card.html) */
+.dbt-quest .item-card.in-db { position: relative; overflow: hidden; }
+.dbt-quest .item-card.in-db::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 90px; pointer-events: none;
+  background: radial-gradient(90% 120% at 0% 0%, rgba(80, 140, 255, .14), transparent 60%); }
+.dbt-quest .ic-name { text-shadow: 0 0 14px color-mix(in srgb, currentColor 30%, transparent); }
+.dbt-race { display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border-radius: 9px; font-size: 11.5px; font-weight: 600; }
+.dbt-race-light { background: rgba(120, 190, 255, .13); color: #9fd0ff; box-shadow: inset 0 0 0 1px rgba(120, 190, 255, .32); }
+.dbt-race-dark { background: rgba(200, 120, 255, .13); color: #d6a8ff; box-shadow: inset 0 0 0 1px rgba(200, 120, 255, .32); }
+.dbt-race-both { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+.dbt-lv { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dbt-warn { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: #f0b46a; }
+.dbt-warn::before { content: "!"; flex: none; width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #1b1206; background: #f0b46a; }
+.dbt-npc-pin { width: 24px; height: 24px; margin-left: auto; padding: 0; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface-3, var(--surface-2)); color: var(--text); cursor: pointer; }
+.dbt-npc-pin:hover { border-color: var(--accent); color: var(--accent); } .dbt-npc-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dbt-npc-pin svg { width: 14px; height: 14px; }
+.dbt-quest .dbt-steps { list-style: none; padding-left: 0; counter-reset: dbt-step; }
+.dbt-quest .dbt-steps > li { position: relative; padding-left: 26px; counter-increment: dbt-step; }
+.dbt-quest .item-card .dbt-steps > li::before { content: counter(dbt-step); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--accent); background: #3a2810; box-shadow: 0 0 0 1px rgba(255, 140, 26, .4); }
+.dbt-quest .dbt-parts li { padding: 3px 6px; margin: 0 -6px; border-radius: 7px; transition: background .15s; }
+.dbt-quest .dbt-parts li:hover { background: var(--surface-2); }
+.dbt-quest .dbt-parts li b { font-variant-numeric: tabular-nums; }
+.dbt-rw-ic { position: relative; flex: none !important; display: block; width: 26px; height: 26px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
+.dbt-rw-ic .icon { display: block; border-radius: 0 !important; }
+.dbt-rw-ic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .4) 50%, transparent 65%); transform: translateX(-120%); }
+.dbt-quest .dbt-parts li:hover .dbt-rw-ic::after { transform: translateX(120%); transition: transform .55s ease; }
+.dbt-rw-exp .dbt-rw-ic { box-shadow: 0 0 0 1px rgba(71, 209, 192, .55), 0 0 10px rgba(71, 209, 192, .25); } .dbt-quest .dbt-parts li.dbt-rw-exp b { color: #7fe6d9; }
+.dbt-rw-gold .dbt-rw-ic { box-shadow: 0 0 0 1px rgba(245, 192, 70, .55), 0 0 10px rgba(245, 192, 70, .25); } .dbt-quest .dbt-parts li.dbt-rw-gold b { color: #f5c046; }
+.dbt-rw-ap .dbt-rw-ic { box-shadow: 0 0 0 1px rgba(230, 184, 74, .55), 0 0 10px rgba(255, 120, 60, .22); } .dbt-quest .dbt-parts li.dbt-rw-ap b { color: #f2c66b; }
+@media (prefers-reduced-motion: reduce) { .dbt-quest .dbt-parts li, .dbt-rw-ic::after { transition: none !important; } }

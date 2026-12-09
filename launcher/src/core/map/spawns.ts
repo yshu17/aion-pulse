@@ -136,18 +136,81 @@ export interface SpawnArea { x: number; y: number; r: number }
  * circles become one; an area is centred on its points and reaches a radius past the farthest one.
  */
 export function spawnAreas(points: SpawnPoint[], radius: number): SpawnArea[] {
+  return spawnGroups(points, radius).map(({ x, y, r }) => ({ x, y, r }));
+}
+
+/** A spawn area with the indices of its points (in the order of the list). */
+export interface SpawnGroup extends SpawnArea { members: number[] }
+
+/** The spawn areas of `spawnAreas`, each with the indices of its points. Points closer than `reach` (twice the radius
+ * unless given) join one area. */
+export function spawnGroups(points: SpawnPoint[], radius: number, reach: number = radius * 2): SpawnGroup[] {
   const group = points.map((_, i) => i);
   const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
+  // only the points of the neighbouring cells (as wide as the reach) can touch: thousands of points are no longer every pair
+  const cell = reach > 0 ? reach : 1;
+  const cells = new Map<string, number[]>();
+  const cellOf = points.map(([x, y]) => [Math.floor(x / cell), Math.floor(y / cell)]);
+  cellOf.forEach(([cx, cy], i) => {
+    const key = `${cx}:${cy}`;
+    const list = cells.get(key);
+    if (list) list.push(i); else cells.set(key, [i]);
+  });
   for (let i = 0; i < points.length; i++) {
-    for (let j = i + 1; j < points.length; j++) {
-      if (Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]) < radius * 2) group[root(i)] = root(j);
+    const [cx, cy] = cellOf[i];
+    const near: number[] = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of cells.get(`${cx + dx}:${cy + dy}`) ?? []) if (j > i) near.push(j);
+    near.sort((a, b) => a - b); // the same order of joins as pair by pair: the areas come out in the same order
+    for (const j of near) {
+      if (root(i) !== root(j) && Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]) < reach) group[root(i)] = root(j);
     }
   }
-  const members = new Map<number, SpawnPoint[]>();
-  points.forEach((p, i) => members.set(root(i), [...(members.get(root(i)) ?? []), p]));
-  return [...members.values()].map((ps) => {
+  const members = new Map<number, number[]>();
+  points.forEach((_, i) => {
+    const list = members.get(root(i));
+    if (list) list.push(i); else members.set(root(i), [i]);
+  });
+  return [...members.values()].map((ids) => {
+    const ps = ids.map((i) => points[i]);
     const x = ps.reduce((sum, p) => sum + p[0], 0) / ps.length;
     const y = ps.reduce((sum, p) => sum + p[1], 0) / ps.length;
-    return { x, y, r: Math.max(...ps.map((p) => Math.hypot(p[0] - x, p[1] - y))) + radius };
+    return { x, y, r: Math.max(...ps.map((p) => Math.hypot(p[0] - x, p[1] - y))) + radius, members: ids };
   });
+}
+
+/** Up to this many points of one NPC the map draws a cross on each; past it, one cross per area (docs/concepts/first-run, screen 7). */
+export const MARKS_ALL_UP_TO = 10;
+
+/** One mark of an NPC on the map: a point (its index) or a closed area (the group's index and how many points it holds). */
+export type NpcMark = { kind: "point"; i: number } | { kind: "zone"; g: number; count: number };
+
+/**
+ * What the map draws for an NPC's points: every point while there are `MARKS_ALL_UP_TO` or fewer; past that one mark per
+ * area of several points (the points of the `open` area instead), a lone point as itself, and the `chosen` point always,
+ * last so it is drawn on top.
+ */
+export function npcMarks(points: SpawnPoint[], groups: SpawnGroup[], open: number, chosen: number): NpcMark[] {
+  if (points.length <= MARKS_ALL_UP_TO) return points.map((_, i) => ({ kind: "point", i }));
+  const marks: NpcMark[] = [];
+  let chosenShown = false;
+  groups.forEach((group, g) => {
+    if (group.members.length > 1 && g !== open) { marks.push({ kind: "zone", g, count: group.members.length }); return; }
+    for (const i of group.members) {
+      if (i === chosen) chosenShown = true;
+      marks.push({ kind: "point", i });
+    }
+  });
+  if (!chosenShown && points[chosen]) marks.push({ kind: "point", i: chosen });
+  return marks;
+}
+
+/** The index of the screen dot nearest to (x, y) within `reach` pixels, the last drawn one when two are as near; -1 when none. */
+export function dotAt(dots: readonly (readonly [number, number])[], x: number, y: number, reach: number): number {
+  let found = -1;
+  let best = reach * reach;
+  for (let i = 0; i < dots.length; i++) {
+    const dx = dots[i][0] - x, dy = dots[i][1] - y, d = dx * dx + dy * dy;
+    if (d <= best) { best = d; found = i; }
+  }
+  return found;
 }

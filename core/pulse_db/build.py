@@ -71,6 +71,37 @@ class Sources:
 ITEM_FIELDS = ("id", "name", "level", "category", "grade", "kind", "icon", "drop_icon", "catalog_ord", "spec")
 
 
+# the site's spelling of a map -> the client's name: the same map under both showed as two zones («Мормхайм» and «Морхейм»)
+ZONE_NAMES = {"Мормхайм": "Морхейм", "Брустонин": "Брустхонин", "Элтнен": "Элтенен"}
+
+
+def canonical_zone(text: str) -> str:
+    """The text with the site's spellings of zones replaced by the client's names."""
+    for site, client in ZONE_NAMES.items():
+        text = text.replace(site, client)
+    return text
+
+
+def canonical_zone_list(text: str | None) -> str | None:
+    """«zone_names» of an NPC (zones joined by «, »): the client's names, each once, in their order."""
+    if not text:
+        return text
+    return ", ".join(dict.fromkeys(canonical_zone(part) for part in text.split(", ")))
+
+
+def _search_with_zones(search: str | None) -> str | None:
+    """The bestiary's search text (lower case) also holds the client's zone names, so either spelling finds the NPC."""
+    if not search:
+        return search
+    extra = [client.casefold() for site, client in ZONE_NAMES.items() if site.casefold() in search and client.casefold() not in search]
+    return " ".join([search, *extra]) if extra else search
+
+
+def rename_places(rows: list[tuple], column: int) -> list[tuple]:
+    """Rows of a place table with the zone names in `column` made the client's; a row that becomes a copy of another is dropped."""
+    return list(dict.fromkeys(tuple(canonical_zone(v) if i == column and isinstance(v, str) else v for i, v in enumerate(row)) for row in rows))
+
+
 def _client_name(text) -> str:
     """The client writes «Временно>» without its «<»; the older lists and the game's own names keep «<Временно>»."""
     name = str(text or "").strip()
@@ -389,8 +420,8 @@ def build(sources: Sources, out: Path) -> dict:
             profile = {key: value for key, value in sorted(detail.items()) if key not in CARD_COLUMNS}
             npc(npc_id, name=r["name"], kind=r["kind"], race=r["race"], faction=r["faction"], rank=r["rank"], level=_level(r["level"]),
                 role=r["role"], icon=r["icon_asset"], listed=1, category=r["category"], internal_name=detail.get("internal_name"),
-                title=detail.get("title"), description=detail.get("description"), search_text=r["search_text"],
-                zone_names=r["zone_names"], hp_bar=detail.get("hp_bar"), has_profile=r["has_profile"], service=r["service"],
+                title=detail.get("title"), description=detail.get("description"), search_text=_search_with_zones(r["search_text"]),
+                zone_names=canonical_zone_list(r["zone_names"]), hp_bar=detail.get("hp_bar"), has_profile=r["has_profile"], service=r["service"],
                 drop_count=r["drop_count"], profile=json.dumps(profile, ensure_ascii=False, sort_keys=True), source="bestiary")
             ids = []
             for item in detail.get("drops") or []:
@@ -411,7 +442,8 @@ def build(sources: Sources, out: Path) -> dict:
                 drop_items.setdefault(str(item_id), (name or "", rarity, icon))
         for table, columns in (("npc_zone", "npc_id, map_id, name"), ("npc_region", "npc_id, map_id, name"),
                                ("npc_area", "npc_id, map_id, area_id, point_count, center_x, center_y, names, polygon")):
-            places[table] = [tuple(row) for row in db.execute(f"SELECT {columns} FROM {table} ORDER BY {columns}")]
+            places[table] = rename_places([tuple(row) for row in db.execute(f"SELECT {columns} FROM {table} ORDER BY {columns}")],
+                                          columns.split(", ").index("names" if table == "npc_area" else "name"))
         db.close()
     for record in _read_json(sources.npcs).get("records", []):
         role = (record.get("function") or "").lower() or None

@@ -29,6 +29,22 @@ export interface GatherHit {
   places: { map_id: string; layer: number | null; node: GatherNode }[];
 }
 
+/** A zone a resource is gathered in: its nodes there, how many spots they have, one spot to look at. */
+export interface ResourcePlace { map_id: string; layer: number | null; nodes: string[]; count: number; at: [number, number] }
+
+/** What each node gives (data/maps/gather_drops.json, from the client): node id → [item id, percent]. */
+export type NodeDrops = Record<string, [number, number][]>;
+
+/** A node that gives an item: its skill levels, the chance (null: not known), the zones it stands in. */
+export interface GatherSource {
+  name: string;
+  kind: "essence" | "aether";
+  icon: string;
+  levels: [number, number];
+  chance: [number, number] | null;
+  places: ResourcePlace[];
+}
+
 const fold = (text: string) => text.toLowerCase().replace(/ё/g, "е");
 
 export class Gathering {
@@ -48,6 +64,51 @@ export class Gathering {
     const nodes = (this.zones[mapId] ?? []).filter((n) => n.layer === null || layer === null || n.layer === layer)
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "ru"));
     return { essence: nodes.filter((n) => n.kind === "essence"), aether: nodes.filter((n) => n.kind === "aether") };
+  }
+
+  /** Every zone (and Abyss layer) with the resource of exactly this name (a database item), the most spots first. */
+  places(name: string): ResourcePlace[] {
+    const wanted = fold(name);
+    return this.placesWhere((node) => fold(node.name) === wanted);
+  }
+
+  /**
+   * The nodes that give an item, by the drop table: one source per node name, the best chance first. An item the table
+   * does not know is looked for by its name (a node called as the item), without a chance.
+   */
+  sources(itemId: number, name: string, drops: NodeDrops): GatherSource[] {
+    const chanceOf = (node: GatherNode) => drops[node.id]?.find(([item]) => item === itemId)?.[1];
+    const gives = (node: GatherNode) => chanceOf(node) !== undefined;
+    const all = Object.values(this.zones).flat().filter((n) => n.points.length);
+    const known = all.some(gives);
+    const wanted = fold(name);
+    const matches = known ? gives : (node: GatherNode) => fold(node.name) === wanted;
+    const byName = new Map<string, GatherNode[]>();
+    for (const node of all.filter(matches)) byName.set(node.name, [...(byName.get(node.name) ?? []), node]);
+    const range = (values: number[]): [number, number] => [Math.min(...values), Math.max(...values)];
+    return [...byName].map(([title, nodes]) => ({
+      name: title,
+      kind: nodes[0].kind,
+      icon: nodes[0].icon,
+      levels: range(nodes.map((n) => n.level)),
+      chance: known ? range(nodes.map((n) => chanceOf(n)!)) : null,
+      places: this.placesWhere((node) => node.name === title && matches(node)),
+    })).sort((a, b) => (b.chance?.[1] ?? 0) - (a.chance?.[1] ?? 0) || a.levels[0] - b.levels[0]);
+  }
+
+  private placesWhere(matches: (node: GatherNode) => boolean): ResourcePlace[] {
+    const found = new Map<string, ResourcePlace>();
+    for (const [map_id, nodes] of Object.entries(this.zones)) {
+      for (const node of nodes) {
+        if (!node.points.length || !matches(node)) continue;
+        const key = `${map_id}|${node.layer}`;
+        const place = found.get(key) ?? { map_id, layer: node.layer, nodes: [], count: 0, at: node.points[0] };
+        place.nodes.push(node.id);
+        place.count += node.points.length;
+        found.set(key, place);
+      }
+    }
+    return [...found.values()].sort((a, b) => b.count - a.count);
   }
 
   /**

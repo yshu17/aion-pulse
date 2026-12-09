@@ -31,6 +31,7 @@ function sample(): All {
     INSERT INTO recipe (id, name, name_key, product, count, profession, level) VALUES (10, 'Меч', 'меч', 1, 1, 'weaponsmith', 120);
     INSERT INTO recipe_part (recipe_id, ord, item_id, count) VALUES (10, 0, 2, 3);
     INSERT INTO vendor_item (npc_id, item_id, kind) VALUES ('300', 2, 'trade_info');
+    INSERT INTO npc_zone VALUES ('300', '210050000', '');
     INSERT INTO skill (id, internal_name, name, name_key, description, icon, stigma) VALUES
       (5, 'P_Boost', 'Укрепление I', 'укрепление i', 'Больше защиты.', 'skills/p_boost', 0), (6, 'Stigma_Heal', 'Свет', 'свет', NULL, NULL, 1);
     INSERT INTO skill_book (item_id, skill, skill_id, classes) VALUES (3, 'p_boost', 5, '{"fighter": 5}');
@@ -59,7 +60,7 @@ describe("the database card's sources", () => {
     expect(bar.drops.map((n) => n.name)).toEqual(["Волк", "Кабан"]);
     expect(bar.dropTotal).toBe(2);
     expect(bar.usedIn).toBe(1);
-    expect(bar.vendors).toEqual([{ id: "300", name: "Торговец", kind: "trade_info" }]);
+    expect(bar.vendors).toEqual([{ id: "300", name: "Торговец", kind: "trade_info", map_id: "210050000" }]);
     const sword = await itemSources(all, 1);
     expect(sword.recipes.map((r) => r.name)).toEqual(["Меч"]);
     expect(sword.dropTotal).toBe(0);

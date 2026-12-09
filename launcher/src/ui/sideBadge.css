@@ -1,0 +1,17 @@
+/* whose it is (SideBadge.tsx): Элийцы light green, Асмодиане dark blue, both grey */
+.side-badge { flex: none; display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid; border-radius: 5px; font-size: 11px;
+  font-weight: 700; line-height: 15px; vertical-align: 1px; white-space: nowrap; text-shadow: none; }
+.side-badge.side-light { color: #b9ee4e; border-color: #5a7d1e; background: #1f2b0d; }
+.side-badge.side-dark { color: #cfe5ff; border-color: #3a78bd; background: #143f73; }
+.side-badge.side-both { color: #a9aeb8; border-color: #464b57; background: #22252c; }
+/* a name and its badge on one line: the name is cut, the badge stays */
+.side-name { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.side-name > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbt-parts li > .side-name { flex: 1; }
+.dbt-parts li > .side-name > .dbt-link, .dbt-parts li > .side-name > span:first-child { flex: 0 1 auto; }
+.dbt-steps .side-name > :first-child { white-space: normal; }
+/* the lines under a name style every span: the name and its badge keep their own look */
+.dbt-row-text b.side-name > span:first-child, .bst-good-text b.side-name > span:first-child { color: inherit; font-size: inherit; }
+.dbt-row-text .side-badge.side-badge, .bst-good-text .side-badge.side-badge { flex: none; font-size: 11px; overflow: visible; }
+/* the rows of parts stretch and cut every span: the badge keeps its own width */
+.dbt-parts li .side-name > .side-badge.side-badge { flex: none; overflow: visible; }

@@ -30,6 +30,9 @@ export const row = (index: number, y = 10) => ({
   transition: { duration: 0.34, ease: EASE, delay: Math.min(index, 14) * 0.022 },
 });
 
+/** How long a number counts up: the same for every card (an NPC's HP and experience, a quest's level and rewards). */
+export const COUNT_SECONDS = 0.96;
+
 /** A whole number that counts up to its value when it appears or changes (the numbers of a card). */
 export function CountUp({ value, format = (n: number) => String(n) }: { value: number; format?(n: number): string }) {
   const shown = useMotionValue(0);
@@ -37,7 +40,7 @@ export function CountUp({ value, format = (n: number) => String(n) }: { value: n
   const reduce = useReducedMotion();
   useEffect(() => {
     if (reduce) { shown.set(value); return; }
-    const run = animate(shown, value, { duration: 0.8, ease: EASE });
+    const run = animate(shown, value, { duration: COUNT_SECONDS, ease: EASE });
     return () => run.stop();
   }, [value, reduce]); // eslint-disable-line react-hooks/exhaustive-deps -- `shown` is a stable motion value
   return <m.span>{text}</m.span>;

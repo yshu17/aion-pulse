@@ -14,14 +14,20 @@ import { CardRef, ChatPlace, MapTarget, OpenMap, OpenPlace, OpenRef } from "./ma
 import { AnimatePresence } from "motion/react";
 import { Glide, Pop } from "./fx";
 import { SettingsPanel } from "./SettingsPanel";
+import { setSidePrefs } from "./SideBadge";
 import { enterOverlay, hidePopup, leaveOverlay, onAction, POPUP_HIDE_MS, POPUP_SHOW_MS, sendState, showPopup } from "./overlayWindow";
 import { ScheduleTab } from "./schedule/ScheduleTab";
 import { overlaySchedule } from "./schedule/overlaySchedule";
 import { useSchedule } from "./schedule/useSchedule";
 import { Toasts } from "./Toasts";
+import { serverInfo } from "../core/settings/server";
+import { currentServer } from "./serverChoice";
 import { TopTabs } from "./TopTabs";
 import { UpdateNotice } from "./UpdateNotice";
 import { MapsButton } from "./MapsButton";
+import { FirstRun, NoDb, useDbPresence } from "./FirstRun";
+import { needsDb } from "../core/firstRun/firstRun";
+import { chatOn } from "../core/settings/server";
 import { back, visit } from "../core/nav";
 import { LIVE_TABS, tabLabel } from "../core/tabs";
 import { Boot, useBoot } from "./useBoot";
@@ -121,6 +127,11 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
     });
     return () => { off.then((unlisten) => unlisten()); };
   }, [boot.platform]);
+  // the program comes without a game database (docs/concepts/first-run): the first start asks for a server and downloads it
+  const dbPresence = useDbPresence();
+  const noDb = dbPresence === "missing";
+  const [firstRun, setFirstRun] = useState(false);
+  useEffect(() => { if (noDb) setFirstRun(true); }, [noDb]);
   const [tab, setTab] = useState("Чат");
   // the way back: every move to another screen adds the one left to the trail; «Назад» returns to it (its place is kept: tabs stay alive)
   const [trail, setTrail] = useState<string[]>([]);
@@ -154,7 +165,11 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
   // fields are what the user left when coming back. A tab not opened yet is not drawn at all.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set(["Чат"]));
   useEffect(() => { setSeen((old) => (old.has(tab) ? old : new Set(old).add(tab))); }, [tab]);
-  const alive = (name: string) => tab === name || seen.has(name);
+  const blocked = noDb && needsDb(tab); // this screen waits for the database
+  // Aion Legacy: the «Чат» tab is off unless «Чат на Legacy» is on in the settings (user 09.12); the map opens instead
+  const chatTab = chatOn(currentServer, boot.config.chat_legacy);
+  useEffect(() => { if (!chatTab && tab === "Чат") setTab("Карта"); }, [chatTab, tab]);
+  const alive = (name: string) => !(noDb && needsDb(name)) && (tab === name || seen.has(name));
   // every section of «База данных» is a screen of its own and stays alive like a tab: its filters, chosen row and scroll are kept
   const dbSections = [...seen].filter((name) => name.startsWith("db:"));
   const [feedMode, setFeedMode] = useState<FeedMode>("all");
@@ -174,7 +189,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
   const openRef = useCallback((ref: CardRef) => {
     if (ref.kind === "zone") { openMap({ type: "zone", map_id: ref.id }); return; }
     if (ref.kind === "npc") { setNpcTarget((old) => ({ id: ref.id, name: ref.name, n: (old?.n ?? 0) + 1, view: ref.view })); go("NPC"); return; }
-    const section = `db:${{ item: "Предметы", quest: "Задания", title: "Титулы" }[ref.kind]}`;
+    const section = `db:${{ item: "Предметы", quest: "Задания", title: "Титулы", recipe: "Рецепты" }[ref.kind]}`;
     setDbTarget((old) => ({ ...ref, n: (old?.n ?? 0) + 1, section }));
     go(section);
   }, [openMap, go]);
@@ -194,6 +209,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
   const [reported, setReported] = useState(false); // the bug button: the report went to the clipboard
   const [found, reacted, missed] = watch.counters;
   const cfg = boot.config;
+  useEffect(() => setSidePrefs({ vendors: cfg.side_vendors, map: cfg.side_map, full: cfg.side_full }), [cfg.side_vendors, cfg.side_map, cfg.side_full]);
   const modeText = MODES.find(([value]) => value === cfg.search_mode)?.[1] ?? "слово или предмет";
   const since = watch.since ? new Date(watch.since) : null;
   const sinceText = since ? `с ${since.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })}, ${since.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "за всё время";
@@ -202,9 +218,10 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
     <div className="window">
       <header className="top">
         <span className="brand">Pulse<i>+</i></span>
+        <span className={`server-badge ${currentServer}`} title={`Сервер: ${serverInfo(currentServer).name} (меняется в настройках)`}>{serverInfo(currentServer).badge}</span>
         <button type="button" className="btn icon-only back" disabled={!trail.length} aria-label="Назад"
           title={trail.length ? `Назад: ${tabLabel(trail[trail.length - 1])} (Alt+←)` : "Назад: некуда"} onClick={goBack}><IconLeft /></button>
-        <TopTabs tab={tab} onPick={(id) => { if (id === "Карта" && tab === "Карта") setMapHome((n) => n + 1); go(id); }} />
+        <TopTabs tab={tab} noDb={noDb} hidden={chatTab ? [] : ["Чат"]} onPick={(id) => { if (id === "Карта" && tab === "Карта") setMapHome((n) => n + 1); go(id); }} />
         <span className="spacer" />
         <MapsButton />
         <button className={`btn icon-only${overlay ? " active" : ""}`} disabled={!boot.platform} aria-pressed={overlay}
@@ -218,7 +235,8 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
       </header>
 
       <div className="panes">
-      <Pane on={tab === "Чат"}>
+      {blocked && <NoDb label={tabLabel(tab)} onPick={() => setFirstRun(true)} />}
+      <Pane on={!blocked && tab === "Чат"}>
         <main className="chat">
           <div className="chat-head">
             <div className="head">
@@ -290,7 +308,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
         </main>
       </Pane>
       {alive("Карта") && (
-        <Pane on={tab === "Карта"}>
+        <Pane on={!blocked && tab === "Карта"}>
           <OpenMap.Provider value={openMap}>
             <OpenRef.Provider value={openRef}>
               <MapTab boot={boot} target={mapTarget} home={mapHome} onPlaceCleared={() => setMapTarget(null)} />
@@ -299,7 +317,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
         </Pane>
       )}
       {alive("NPC") && (
-        <Pane on={tab === "NPC"}>
+        <Pane on={!blocked && tab === "NPC"}>
           <OpenMap.Provider value={openMap}>
             <OpenRef.Provider value={openRef}>
               <BestiaryTab target={npcTarget} />
@@ -307,9 +325,9 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
           </OpenMap.Provider>
         </Pane>
       )}
-      {alive("Расписание") && <Pane on={tab === "Расписание"}><ScheduleTab schedule={schedule} /></Pane>}
+      {alive("Расписание") && <Pane on={!blocked && tab === "Расписание"}><ScheduleTab schedule={schedule} /></Pane>}
       {dbSections.map((section) => (
-        <Pane key={section} on={tab === section}>
+        <Pane key={section} on={!blocked && tab === section}>
           <OpenMap.Provider value={openMap}>
             <OpenRef.Provider value={openRef}>
               <DbTab tab={section} onSection={go} target={dbTarget?.section === section ? dbTarget : null} />
@@ -317,12 +335,13 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
           </OpenMap.Provider>
         </Pane>
       ))}
-      {alive("calc:Экипировка") && <Pane on={tab === "calc:Экипировка"}><OpenRef.Provider value={openRef}><GearTab /></OpenRef.Provider></Pane>}
-      {alive("calc:Стигмы") && <Pane on={tab === "calc:Стигмы"}><OpenRef.Provider value={openRef}><StigmaTab /></OpenRef.Provider></Pane>}
-      {!LIVE_TABS.includes(tab) && !tab.startsWith("db:") && <main key={tab} className="soon"><p>Раздел «{tabLabel(tab)}» будет следующим.</p></main>}
+      {alive("calc:Экипировка") && <Pane on={!blocked && tab === "calc:Экипировка"}><OpenRef.Provider value={openRef}><GearTab /></OpenRef.Provider></Pane>}
+      {alive("calc:Стигмы") && <Pane on={!blocked && tab === "calc:Стигмы"}><OpenRef.Provider value={openRef}><StigmaTab /></OpenRef.Provider></Pane>}
+      {!blocked && !LIVE_TABS.includes(tab) && !tab.startsWith("db:") && <main key={tab} className="soon"><p>Раздел «{tabLabel(tab)}» будет следующим.</p></main>}
       </div>
       <AnimatePresence>{card && tab === "Чат" && <ItemCard key="item-card" card={card} onClose={closeCard} />}</AnimatePresence>
       {!overlay && <UpdateNotice />}
+      {firstRun && <FirstRun onClose={() => setFirstRun(false)} save={(server) => boot.saveNow({ server })} />}
       <AnimatePresence>{settings && <SettingsPanel key="settings" boot={boot} onClose={() => setSettings(false)} onTrySound={watch.playSound} />}</AnimatePresence>
       {boot.platform === null && !overlay && !focused && <Toasts toasts={watch.toasts} remaining={watch.remaining} onAccept={watch.acceptToast} onRetry={watch.retryToast}
         onSnooze={watch.snoozeToast} onDismiss={watch.dismissToast} />}

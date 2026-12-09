@@ -49,3 +49,16 @@ def test_the_zip_is_the_same_bytes_for_the_same_database(tmp_path):
     a = make_pack(db, tmp_path / "a", "t", "o/r", None, "2026-11-11T00:00:00Z")
     b = make_pack(db, tmp_path / "b", "t", "o/r", None, "2030-01-01T00:00:00Z")
     assert a["sha256"] == b["sha256"]
+
+
+def test_a_legacy_pack_has_its_own_name_and_leaves_the_empire_pack_in_the_folder(tmp_path):
+    empire, legacy = tmp_path / "pulse.db", tmp_path / "pulse_legacy.db"
+    _db(empire)
+    _db(legacy, rows=7)
+    out = tmp_path / "out"
+    a = make_pack(empire, out, "t", "o/r", None, "2026-11-11T00:00:00Z")
+    b = make_pack(legacy, out, "t", "o/r", None, "2026-11-11T00:00:00Z", prefix="pulse-legacy-db")
+    assert b["name"] == f"pulse-legacy-db-{b['sha256'][:12]}.zip"
+    assert sorted(p.name for p in out.glob("*.zip")) == sorted([a["name"], b["name"]])
+    with zipfile.ZipFile(out / b["name"]) as archive:  # the program always unpacks «pulse.db» into the server's folder
+        assert archive.namelist() == ["pulse.db"] and archive.read("pulse.db") == legacy.read_bytes()

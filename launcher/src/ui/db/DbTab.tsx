@@ -9,17 +9,28 @@ import { SkillText } from "../SkillText";
 import type { Block } from "../../core/items/card";
 import { DropTable } from "./DropTable";
 import { entityCard, itemSkill, itemSources, linkParts, questCard, questKind, type ItemSkill, type ItemSources, type QuestCard, type QuestNpc } from "../../core/db/catalogCard";
-import { recipe as readRecipe, type Recipe } from "../../core/db/game";
-import { bandOptions, LEVEL_BANDS, levelBounds, SECTION_KEY, SKILL_CLASSES, sectionCounts, sectionGrades, sectionKinds, sectionPage, type LevelBand, type PageOptions, type SectionRow } from "../../core/db/sections";
+import { recipe as readRecipe, recipeExtra, recipeRowsUsing, type Recipe, type RecipeExtra } from "../../core/db/game";
+import { filterUsed, mergeSides, usedProfessions, type UsedRow } from "../../core/db/usedIn";
+import type { GatherSource } from "../../core/map/gathering";
+import { professionChips, PROFESSIONS, bandOptions, LEVEL_BANDS, levelBounds, SECTION_KEY, SKILL_CLASSES, sectionCounts, sectionGrades, sectionKinds, sectionPage, type LevelBand, type PageOptions, type SectionRow } from "../../core/db/sections";
 import { TOP } from "../../core/tabs";
 import { RARITY } from "../../core/bestiary/card";
 import { PickMenu } from "../bestiary/PickMenu";
 import { CardBody, StatMarks, useSpec } from "../ItemCard";
 import { Icon } from "../Icon";
+import { SideBadge, SideTag, ZoneBadge, sideOfZone, useSidePrefs } from "../SideBadge";
+import { bestMap, droppersByZone, itemDroppers, mapPoints, type Dropper } from "../../core/db/itemDroppers";
+import { mapNames } from "../data";
+import { plural } from "../../core/text";
 import { IconClose, IconCopy, IconReset, IconSearch } from "../icons";
 import { copyText } from "../map/GatherPanel";
-import { useOpenRef, type CardRef } from "../map/placeLink";
+import { useOpenMap, useOpenRef, type CardRef } from "../map/placeLink";
+import { gatherDrops, gatherIcon, gathering, zones } from "../map/mapData";
+import { IconPin } from "../icons";
 import { pulseDb, pulseDbSchema } from "./pulseDb";
+import { markOf, QuestIcon } from "./QuestIcon";
+import { REWARD_ICON, REWARD_NAME, rewardKind, type QuestMark } from "../../core/db/questRewards";
+import { CountUp } from "../fx";
 import "../bestiary/bestiary.css";
 import "./dbTab.css";
 
@@ -30,8 +41,7 @@ const ENTITY: Record<string, string> = { titles: "title", pets: "pet", quests: "
 const SECTIONS = TOP.flat().find((t) => t.id === "db")!.menu!.flatMap((g) => g.items);
 const GRADES = ["mythic", "epic", "unique", "legend", "rare", "common", "junk"];
 const SORTS: [string, string][] = [["Уровень ↓", "level-desc"], ["Уровень ↑", "level-asc"], ["Имя А–Я", "name-asc"], ["Имя Я–А", "name-desc"], ["ID", "id-asc"]];
-const PROFESSION: Record<string, string> = { weaponsmith: "Оружейник", armorsmith: "Бронник", tailoring: "Портной", handiwork: "Ремесленник",
-  alchemy: "Алхимик", cooking: "Кулинар", convert: "Обработка" };
+const PROFESSION: Record<string, string> = Object.fromEntries(PROFESSIONS);
 const CLASS_RU: Record<string, string> = { warrior: "Воин", fighter: "Гладиатор", knight: "Страж", scout: "Разведчик", assassin: "Убийца",
   ranger: "Стрелок", mage: "Маг", wizard: "Волшебник", elementalist: "Заклинатель", priest: "Целитель", cleric: "Жрец", chanter: "Чародей" };
 // every icon of one kind of place is one size: a list row, the head of a card, a small row of a part or a reward
@@ -39,34 +49,21 @@ const ROW_ICON = 36, HEAD_ICON = 48, PART_ICON = 26;
 const SLOTS: [string, string][] = [["Любая", ""], ["Верх", "torso"], ["Низ", "pants"], ["Ботинки", "shoes"], ["Плечи", "shoulder"], ["Перчатки", "glove"]];
 const SKILL_SECTIONS = new Set(["skill_books", "stigmas"]);
 const VENDOR_KIND: Record<string, string> = { trade_info: "за кинары", abyss_trade_info: "за ОБ", extra_currency_trade_info: "за знаки",
-  trade_in_trade_info: "обмен", coupon_trade_info: "за купоны" };
+  trade_in_trade_info: "обмен", coupon_trade_info: "за купоны", site_trade: "по сайту" };
 const gradeRu = (grade: string) => RARITY[grade] ?? grade;
 const QUEST_KIND: Record<string, string> = { mission: "Кампания", quest: "Задание", task: "Ремесленное", event: "Событие", faction: "Фракция",
   significant: "Важное", important: "Важное", non_count: "Прочее" };
 /** A quest's line under its name: its kind and region («Кампания · Фоэта»). */
 const questLine = (category: string) => { const { kind, zone } = questKind(category); return [QUEST_KIND[kind] ?? kind, zone].filter(Boolean).join(" · "); };
 
-const questIcons = import.meta.glob("../../../../data/ui/quest/*.png", { query: "?url", import: "default", eager: true }) as Record<string, string>;
-
-type QuestMark = "gold" | "blue" | "darkblue" | "pink";
-const MARK_FILE: Record<QuestMark, string> = { gold: "mission", blue: "normal", darkblue: "important", pink: "event" };
-const MARK_NAME: Record<QuestMark, string> = { gold: "Миссия", blue: "Задание", darkblue: "Важное задание", pink: "Сезонное задание" };
-const markOf = (icon: string): QuestMark => { const m = icon.slice(6); return m in MARK_FILE ? m as QuestMark : "blue"; };
-
-/** The quest's mark by its kind: gold mission, blue quest, dark blue important, pink seasonal (the game's map marks). */
-function QuestIcon({ mark, size = ROW_ICON }: { mark: QuestMark; size?: number }) {
-  const url = questIcons[`../../../../data/ui/quest/${MARK_FILE[mark]}.png`];
-  return <span className="dbt-quest-icon" style={{ width: size, height: size }} aria-label={MARK_NAME[mark]}>
-    {url && <img src={url} alt="" />}
-  </span>;
-}
 /** A name that opens what it names: an item, a quest or a title in its section, an NPC in «NPC», a zone on the map. */
 function RefLink({ kind, id, name, className = "" }: CardRef & { className?: string }) {
   const open = useOpenRef();
-  if (!open || !id) return <span className={className}>{name}</span>;
-  return <button type="button" className={`dbt-link dbt-link-${kind} ${className}`} title={REF_TITLE[kind]} onClick={() => open({ kind, id, name })}>{name}</button>;
+  const link = !open || !id ? <span className={className}>{name}</span>
+    : <button type="button" className={`dbt-link dbt-link-${kind} ${className}`} title={REF_TITLE[kind]} onClick={() => open({ kind, id, name })}>{name}</button>;
+  return kind === "item" || kind === "quest" || kind === "title" || kind === "recipe" ? <span className="side-name">{link}<SideBadge kind={kind} id={id} /></span> : link;
 }
-const REF_TITLE: Record<CardRef["kind"], string> = { item: "Открыть предмет", quest: "Открыть задание", title: "Открыть титул", npc: "Открыть во вкладке NPC", zone: "Открыть на карте" };
+const REF_TITLE: Record<CardRef["kind"], string> = { item: "Открыть предмет", quest: "Открыть задание", title: "Открыть титул", recipe: "Открыть рецепт", npc: "Открыть во вкладке NPC", zone: "Открыть на карте" };
 const GUIDE_KIND: Record<string, CardRef["kind"]> = { npcs: "npc", items: "item", zones: "zone" };
 const itemLink = (id: number) => `[item:${id};ver2;;;]`;
 
@@ -212,10 +209,17 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
           options={[["Все", ""], ["Элийцы", "light"], ["Асмодиане", "dark"], ["Общие", "common"]]} />}
         {(items || section === "quests") && <PickMenu id="db-band" label="Уровни" text={LEVEL_BANDS.find(([, v]) => v === band)![0]} lit={!!band} value={band}
           onPick={(v) => setBand(v as LevelBand)} options={LEVEL_BANDS} />}
-        {kinds.length > 1 && section !== "quests" && <PickMenu id="db-kind" label={section === "armour" ? "Тип брони" : "Тип"} text={kind ? PROFESSION[kind] ?? kind : section === "armour" ? "Тип брони" : "Тип"} lit={!!kind} value={kind} onPick={setKind}
+        {kinds.length > 1 && section !== "quests" && section !== "recipes" && <PickMenu id="db-kind" label={section === "armour" ? "Тип брони" : "Тип"} text={kind ? PROFESSION[kind] ?? kind : section === "armour" ? "Тип брони" : "Тип"} lit={!!kind} value={kind} onPick={setKind}
           options={[["Все", ""], ...kinds.slice(0, 40).map(([k, n]): [string, string] => [`${PROFESSION[k] ?? k} · ${n.toLocaleString("ru-RU")}`, k])]} />}
         {(grade || kind || levelNow || typed || questType || race || slot || cls || best || inDesc || band) && <button type="button" className="bst-reset" onClick={reset}><IconReset />Сбросить</button>}
       </div>
+      {section === "recipes" && <div className="dbt-profs" role="group" aria-label="Профессия">
+        <button type="button" className={`dbt-sec${kind ? "" : " on"}`} aria-pressed={!kind} onClick={() => setKind("")}>Все</button>
+        {professionChips(kinds).map(([id, name, count]) => (
+          <button key={id} type="button" className={`dbt-sec${kind === id ? " on" : ""}`} aria-pressed={kind === id} disabled={!count && kind !== id}
+            onClick={() => setKind(kind === id ? "" : id)}>{name}<em>{count.toLocaleString("ru-RU")}</em></button>
+        ))}
+      </div>}
       <div className="dbt-body">
         <section className="dbt-list" aria-label={`Список: ${label}`}>
           <div className="dbt-list-head">
@@ -243,9 +247,9 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
                 <li key={row.id} className={`dbt-row${selected?.id === row.id ? " sel" : ""}`}>
                   {items && <input type="checkbox" className="dbt-tick" checked={on} aria-label={`Сравнить: ${row.name}`} onChange={() => tick(row)} />}
                   <button type="button" className="dbt-row-main" data-row={row.id} aria-current={selected?.id === row.id || undefined} onClick={() => setSelected(row)}>
-                    {row.icon.startsWith("quest:") ? <QuestIcon mark={markOf(row.icon)} /> : row.icon ? <Icon name={row.icon} size={ROW_ICON} /> : <span className="icon blank dbt-noicon" />}
+                    {row.icon.startsWith("quest:") ? <QuestIcon mark={markOf(row.icon)} size={ROW_ICON} /> : row.icon ? <Icon name={row.icon} size={ROW_ICON} /> : <span className="icon blank dbt-noicon" />}
                     <span className="dbt-row-text">
-                      <b className={row.grade ? `g-${row.grade}` : ""}>{row.name || `ID ${row.id}`}</b>
+                      <b className={`side-name${row.grade ? ` g-${row.grade}` : ""}`}><span>{row.name || `ID ${row.id}`}</span>{section !== "pets" && <SideBadge kind={items ? "item" : ENTITY[section] as "quest"} id={row.id} />}</b>
                       <span>{[row.level !== null ? `${section === "recipes" ? "Навык" : "Ур."} ${row.level}` : "", section === "quests" ? questLine(row.kind) : PROFESSION[row.kind] ?? row.kind].filter(Boolean).join(" · ") || `ID ${row.id}`}</span>
                     </span>
                   </button>
@@ -294,60 +298,68 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
     return () => { alive = false; };
   }, [all, row.id, section]);
   const classes = skill ? Object.keys(skill.classes).map((c) => CLASS_RU[c] ?? c) : [];
+  const sources = useGatherSources(Number(row.id), row.name);
+  // the recipes that make it: the copies of both sides are one, with the first copy's parts
+  const making = useMemo(() => (where ? mergeSides(where.recipes).map((m) => [where.recipes.find((r) => r.id === m.ids[0])!, m.side] as const) : []), [where]);
   const absent = where ? [where.dropNamed ? "" : where.dropTotal ? "Кто роняет, в базе не названо" : "С монстров не падает", where.recipes.length ? "" : "Не создаётся", where.vendors.length ? "" : "Не продаётся"].filter(Boolean) : [];
-  return (
-    <div className="dbt-card dbt-in" key={row.id}>
-      <Tooltip row={row} />
-      <div className="dbt-side">
-        <div className="dbt-tags">
-          {row.grade && <span className={`dbt-tag g-${row.grade}`}>{gradeRu(row.grade)}</span>}
-          {row.kind && <span className="dbt-tag plain">{row.kind}</span>}
-          <span className="dbt-tag plain">ID {row.id}</span>
+  // the long lists (who drops it, the recipes it goes into) get their own column; the rest goes under the tooltip
+  const split = where !== null && (where.dropNamed > 0 || where.usedIn > 0);
+  // with the drop table on the right, the recipe list goes under the tooltip, where there is room
+  const used = where && where.usedIn > 0 ? <UsedPanel key={row.id} all={all} itemId={row.id} count={where.usedIn} /> : null;
+  const usedLeft = where !== null && where.dropNamed > 0;
+  const info = <>
+    <div className="dbt-tags">
+      {row.grade && <span className={`dbt-tag g-${row.grade}`}>{gradeRu(row.grade)}</span>}
+      {row.kind && <span className="dbt-tag plain">{row.kind}</span>}
+      <span className="dbt-tag plain">ID {row.id}</span>
+    </div>
+    {skill && (
+      <div className="dbt-box">
+        <h5>{skill.kind === "book" ? "Учит умению" : "Даёт умение"}</h5>
+        <div className="dbt-skill">
+          {skill.icon && <Icon name={skill.icon} size={HEAD_ICON} />}
+          <b>{skill.name}{skill.level ? ` · ур. ${skill.level}` : ""}</b>
         </div>
-        {skill && (
-          <div className="dbt-box">
-            <h5>{skill.kind === "book" ? "Учит умению" : "Даёт умение"}</h5>
-            <div className="dbt-skill">
-              {skill.icon && <Icon name={skill.icon} size={HEAD_ICON} />}
-              <b>{skill.name}{skill.level ? ` · ур. ${skill.level}` : ""}</b>
-            </div>
-            {(skill.damage || skill.description) && <p className="dbt-note"><SkillText text={skill.damage ?? cleanSkillText(skill.description)} /></p>}
-            {classes.length > 0 && <p className="dbt-note">Классы: {classes.join(", ")}</p>}
-          </div>
-        )}
-        {!where ? <p className="dbt-note">Загружаю, откуда предмет…</p> : <>
-          {where.dropNamed > 0 && <DropTable all={all} itemId={row.id} itemName={row.name} total={where.dropNamed} />}
-          {(where.recipes.length > 0 || where.usedIn > 0) && (
-            <div className="dbt-box">
-              <h5>Рецепты{where.recipes.length > 0 && <em>{where.recipes.length}</em>}</h5>
-              {(allRecipes ? where.recipes : where.recipes.slice(0, 2)).map((r) => (
-                <div key={r.id} className="dbt-recipe">
-                  <div className="dbt-li"><b>{r.name}</b><span>{PROFESSION[r.profession] ?? r.profession}{r.level ? ` · навык ${r.level}` : ""}</span></div>
-                  <Parts parts={r.parts} />
-                </div>
-              ))}
-              {where.recipes.length > 2 && <button type="button" className="dbt-more-link" aria-expanded={allRecipes} onClick={() => setAllRecipes((v) => !v)}>
-                {allRecipes ? "Свернуть" : `Показать все рецепты (${where.recipes.length})`}</button>}
-              {where.usedIn > 0 && <p className="dbt-note">Нужен в рецептах: {where.usedIn.toLocaleString("ru-RU")}</p>}
-            </div>
-          )}
-          {where.vendors.length > 0 && (
-            <div className="dbt-box">
-              <h5>Торговцы<em>{where.vendors.length}</em></h5>
-              {(allVendors ? where.vendors : where.vendors.slice(0, 5)).map((v) => (
-                <div key={`${v.id}-${v.kind}`} className="dbt-li"><RefLink kind="npc" id={v.id} name={v.name} className="dbt-b" /><span>{VENDOR_KIND[v.kind] ?? v.kind}</span></div>
-              ))}
-              {where.vendors.length > 5 && <button type="button" className="dbt-more-link" aria-expanded={allVendors} onClick={() => setAllVendors((v) => !v)}>
-                {allVendors ? "Свернуть" : `Показать всех (${where.vendors.length})`}</button>}
-            </div>
-          )}
-          {absent.length > 0 && <p className="dbt-note dbt-absent">{absent.join(" · ")}</p>}
-        </>}
-        <div className="dbt-actions">
-          <button type="button" className="btn primary" onClick={() => copyText(itemLink(row.id)).then(setCopied)}><IconCopy />{copied ? "Скопировано" : "Копировать ссылку"}</button>
-          <button type="button" className={`btn${ticked ? " on" : ""}`} aria-pressed={ticked} onClick={onTick}>{ticked ? "Убрать из сравнения" : "Добавить к сравнению"}</button>
-        </div>
+        {(skill.damage || skill.description) && <p className="dbt-note"><SkillText text={skill.damage ?? cleanSkillText(skill.description)} /></p>}
+        {classes.length > 0 && <p className="dbt-note">Классы: {classes.join(", ")}</p>}
       </div>
+    )}
+    {!where ? <p className="dbt-note">Загружаю, откуда предмет…</p> : (sources.length > 0 || where.recipes.length > 0 || where.vendors.length > 0) && (
+      <div className="dbt-box dbt-get">
+        <h5>Где взять</h5>
+        {sources.length > 0 && <div className="dbt-how"><b>Собрать</b><div><GatherSources sources={sources} /></div></div>}
+        {where.recipes.length > 0 && <div className="dbt-how"><b>Создать</b><div>
+          {(allRecipes ? making : making.slice(0, 2)).map(([r, side]) => (
+            <div key={r.id} className="dbt-recipe">
+              <div className="dbt-li"><span className="side-name"><RecipeLink id={r.id} name={r.name || r.product?.name || `ID ${r.id}`} /><SideTag side={side} /></span><span>{PROFESSION[r.profession] ?? r.profession}{r.level ? ` · навык ${r.level}` : ""}</span></div>
+              <Parts parts={r.parts} />
+            </div>
+          ))}
+          {making.length > 2 && <button type="button" className="dbt-more-link" aria-expanded={allRecipes} onClick={() => setAllRecipes((v) => !v)}>
+            {allRecipes ? "Свернуть" : `Все рецепты (${making.length})`}</button>}
+        </div></div>}
+        {where.vendors.length > 0 && <div className="dbt-how"><b>Купить</b><div>
+          {(allVendors ? where.vendors : where.vendors.slice(0, 3)).map((v) => <VendorRow key={`${v.id}-${v.kind}`} vendor={v} />)}
+          {where.vendors.length > 3 && <button type="button" className="dbt-more-link" aria-expanded={allVendors} onClick={() => setAllVendors((v) => !v)}>
+            {allVendors ? "Свернуть" : `Все торговцы (${where.vendors.length})`}</button>}
+        </div></div>}
+      </div>
+    )}
+    {absent.length > 0 && <p className="dbt-note dbt-absent">{absent.join(" · ")}</p>}
+    <div className="dbt-actions">
+      <button type="button" className="btn primary" onClick={() => copyText(itemLink(row.id)).then(setCopied)}><IconCopy />{copied ? "Скопировано" : "Копировать ссылку"}</button>
+      <button type="button" className={`btn${ticked ? " on" : ""}`} aria-pressed={ticked} onClick={onTick}>{ticked ? "Убрать из сравнения" : "Добавить к сравнению"}</button>
+    </div>
+  </>;
+  return (
+    <div className={`dbt-card dbt-in${split ? " dbt-split" : ""}`} key={row.id}>
+      <div className="dbt-main"><Tooltip row={row} />{split && info}{split && usedLeft && used}</div>
+      {split ? (
+        <div className="dbt-aside">
+          {where.dropNamed > 0 && <DropTable all={all} itemId={row.id} itemName={row.name} total={where.dropNamed} />}
+          {!usedLeft && used}
+        </div>
+      ) : <div className="dbt-side">{info}</div>}
     </div>
   );
 }
@@ -384,9 +396,11 @@ const PET_FUNC: Record<string, string> = { warehouse: "Склад", looting: "С
 function EntityDetail({ all, entity, row }: { all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; entity: string; row: SectionRow }) {
   const [card, setCard] = useState<Record<string, any> | null>(null);
   const [made, setMade] = useState<Recipe | null>(null);
+  const [extra, setExtra] = useState<RecipeExtra | null>(null);
   useEffect(() => {
     let alive = true;
-    setCard(null); setMade(null);
+    setCard(null); setMade(null); setExtra(null);
+    if (entity === "recipe") recipeExtra(all, String(row.id)).then((x) => alive && setExtra(x));
     entityCard(all, entity, row.id).then((c) => alive && setCard(c));
     if (entity === "recipe") readRecipe(all, String(row.id)).then((r) => alive && setMade(r));
     return () => { alive = false; };
@@ -397,7 +411,7 @@ function EntityDetail({ all, entity, row }: { all: NonNullable<Awaited<ReturnTyp
   return (
     <div className="dbt-card dbt-in" key={row.id}>
       <div className="item-card in-db dbt-entity" role="region" aria-label={row.name}>
-        <div className="ic-title"><b className="ic-name">{row.name}</b></div>
+        <div className="ic-title"><b className="ic-name">{row.name}{entity !== "pet" && <SideBadge kind={entity as "title"} id={row.id} />}</b></div>
         <div className="ic-top">
           {row.icon && <Icon name={row.icon} size={HEAD_ICON} />}
           <div className="ic-head">
@@ -419,13 +433,197 @@ function EntityDetail({ all, entity, row }: { all: NonNullable<Awaited<ReturnTyp
           <hr className="ic-hr" />
           <div className="dbt-made-title">Результат</div>
           {made.product ? <Parts parts={[{ ...made.product, count: made.count }]} /> : <div className="ic-text muted">Не указан</div>}
+          {extra && extra.crit.length > 0 && <div className="dbt-crit">
+            <div className="dbt-made-title">При критическом крафте вместо результата</div>
+            <Parts parts={extra.crit.map((c) => ({ ...c, count: made.count }))} />
+          </div>}
           <div className="dbt-made-title">Материалы</div>
           {made.parts.length ? <Parts parts={made.parts} /> : <div className="ic-text muted">Не указаны</div>}
-          {made.combo.length > 0 && <div className="ic-text muted">При удаче может выйти другой предмет: {made.combo.length}</div>}
         </>}
         <hr className="ic-hr" /><div className="ic-text muted">ID {row.id}</div>
       </div>
+      {extra?.scroll && <ScrollSources key={extra.scroll.id} all={all} scroll={extra.scroll} />}
     </div>
+  );
+}
+
+/** Where the recipe's scroll comes from: who sells it and who drops it (the item card's drop table). */
+function ScrollSources({ all, scroll }: { all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; scroll: NonNullable<RecipeExtra["scroll"]> }) {
+  const [where, setWhere] = useState<ItemSources | null>(null);
+  useEffect(() => { let alive = true; itemSources(all, Number(scroll.id)).then((w) => alive && setWhere(w)); return () => { alive = false; }; }, [all, scroll.id]);
+  return (
+    <div className="dbt-side">
+      <div className="dbt-box">
+        <h5>Свиток рецепта</h5>
+        <Parts parts={[{ ...scroll, count: 1 }]} />
+        {scroll.level !== null && <p className="dbt-note">Уровень предмета {scroll.level}</p>}
+      </div>
+      {!where ? <p className="dbt-note">Загружаю, где взять свиток…</p> : <>
+        {where.vendors.length > 0 && <div className="dbt-box">
+          <h5>Купить рецепт<em>{where.vendors.length}</em></h5>
+          {where.vendors.map((v) => <VendorRow key={`${v.id}-${v.kind}`} vendor={v} />)}
+        </div>}
+        {where.dropNamed > 0 && <ZoneDrops all={all} itemId={Number(scroll.id)} itemName={scroll.name} />}
+        {!where.vendors.length && !where.dropNamed && <p className="dbt-note dbt-absent">Где взять свиток, в базе не указано</p>}
+      </>}
+    </div>
+  );
+}
+
+/** A merchant of an item: its name and side, where it stands and what it takes. */
+function VendorRow({ vendor }: { vendor: ItemSources["vendors"][number] }) {
+  const zone = zones[vendor.map_id]?.name ?? mapNames[vendor.map_id];
+  return (
+    <div className="dbt-li">
+      <span className="side-name"><RefLink kind="npc" id={vendor.id} name={vendor.name} className="dbt-b" /><SideBadge kind="npc" id={vendor.id} where="vendor" /></span>
+      <span>{[zone, VENDOR_KIND[vendor.kind] ?? vendor.kind].filter(Boolean).join(" · ")}</span>
+    </div>
+  );
+}
+
+/** Who drops a recipe's scroll, zone by zone: a zone opens its NPCs; the pin shows them on the map. */
+function ZoneDrops({ all, itemId, itemName }: { all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; itemId: number; itemName: string }) {
+  const openMap = useOpenMap();
+  const [list, setList] = useState<Dropper[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const names = Object.fromEntries(Object.entries(mapNames).map(([id, name]) => [id, zones[id]?.name ?? name]));
+    itemDroppers(all, itemId, names).then((got) => alive && setList(got)).catch(() => alive && setList([]));
+    return () => { alive = false; };
+  }, [all, itemId]);
+  const groups = useMemo(() => droppersByZone(list ?? [], (id) => zones[id]?.name ?? mapNames[id]), [list]);
+  const show = async (who: Dropper[], name: string) => {
+    const best = bestMap(who);
+    if (!best || !openMap) return;
+    const points = await mapPoints(all, best.npcs, best.map_id);
+    openMap({ type: "npc", npc: who.length === 1 ? who[0].id : `drop:${itemId}`, name, map_id: best.map_id, points });
+  };
+  const pin = (who: Dropper[], name: string) => {
+    const best = bestMap(who);
+    return (
+      <button type="button" className="drops-pin" disabled={!best || !openMap} title={best ? "Показать на карте" : "Мест появления в базе нет"}
+        aria-label={`Показать на карте: ${name}`} onClick={(e) => { e.preventDefault(); void show(who, name); }}><IconPin />{best?.points ?? "—"}</button>
+    );
+  };
+  return (
+    <div className="dbt-box">
+      <h5>Выбить рецепт{list && <em>{list.length}</em>}</h5>
+      {!list && <p className="dbt-note">Загружаю, кто роняет…</p>}
+      {groups.map(([name, who]) => {
+        const mapId = Object.keys(who[0]?.maps ?? {})[0] ?? Object.keys(zones).find((id) => zones[id].name === name) ?? "";
+        return (
+          <details key={name} className="dbt-zone" open={groups.length === 1}>
+            <summary><b className="side-name"><span>{name}</span><ZoneBadge mapId={mapId} /></b><span>{plural(who.length, "монстр", "монстра", "монстров")}</span>{bestMap(who) && pin(who, `${itemName}, ${name}`)}</summary>
+            {who.map((d) => (
+              <div key={d.id} className="dbt-li"><RefLink kind="npc" id={d.id} name={d.name} /><span>{d.level ? `ур. ${d.level}` : ""}</span>{d.points > 0 && pin([d], d.name)}</div>
+            ))}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The gathering nodes that give an item, with the zones of this window's server that have them. */
+function useGatherSources(id: number, name: string): GatherSource[] {
+  return useMemo(() => gathering.sources(id, name, gatherDrops)
+    .map((s) => ({ ...s, places: s.places.filter((p) => p.map_id in zones) }))
+    .filter((s) => s.places.length), [id, name]);
+}
+
+/** The nodes and their zones as tiles; a tile opens the map there with the nodes lit. The first node is open. */
+function GatherSources({ sources }: { sources: GatherSource[] }) {
+  const openMap = useOpenMap();
+  const { map: showSide } = useSidePrefs();
+  const span = ([low, high]: [number, number]) => (low === high ? `${low}` : `${low}–${high}`);
+  return <>
+    {sources.map((source, index) => {
+      const picture = gatherIcon(source.icon);
+      return (
+        <details key={source.name} className="dbt-src" open={index === 0}>
+          <summary title="Уровень навыка и шанс получить этот предмет с узла (по данным клиента)">
+            {picture && <img src={picture} alt="" />}
+            <span><b>{source.name}</b><small>{source.kind === "aether" ? "Эфирокинез" : "Энергокинез"} {span(source.levels)}{source.chance && `, шанс ${span(source.chance)}%`}</small></span>
+          </summary>
+          <div className="dbt-tiles">
+            {source.places.map((p) => {
+              const zone = zones[p.map_id];
+              const layer = zone.layers.find(([layerId]) => layerId === p.layer)?.[1];
+              const label = layer ? `${zone.name}, ${layer}` : zone.name;
+              const side = showSide ? sideOfZone(p.map_id) : "";
+              return (
+                <button key={`${p.map_id}-${p.layer}`} type="button" className="dbt-tile" disabled={!openMap}
+                  title={`Показать на карте: ${label}${side ? ` (${SIDE_NAME[side]})` : ""}, точек: ${p.count}`}
+                  onClick={() => openMap?.({ type: "gather", map_id: p.map_id, layer: p.layer, nodes: p.nodes, at: p.at })}>
+                  {side && <i className={`dbt-dot side-${side}`} />}<span>{label}</span><em>{p.count}</em>
+                </button>
+              );
+            })}
+          </div>
+        </details>
+      );
+    })}
+  </>;
+}
+const SIDE_NAME: Record<string, string> = { light: "Элийцы", dark: "Асмодиане", both: "обе стороны" };
+
+/** A recipe's name that opens it (the side is shown beside it by the caller: a row may stand for both sides' copies). */
+function RecipeLink({ id, name }: { id: string; name: string }) {
+  const open = useOpenRef();
+  return open ? <button type="button" className="dbt-link dbt-link-recipe dbt-b" title="Открыть рецепт" onClick={() => open({ kind: "recipe", id, name })}>{name}</button> : <span>{name}</span>;
+}
+
+const USED_PAGE = 150;
+
+/** «Нужен в рецептах»: the recipes an item goes into, one row for both sides' copies, by skill level; a profession and a search narrow it. */
+function UsedPanel({ all, itemId, count }: { all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; itemId: number; count: number }) {
+  const [rows, setRows] = useState<UsedRow[] | null>(null);
+  const [profession, setProfession] = useState("");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(USED_PAGE);
+  useEffect(() => {
+    let alive = true;
+    recipeRowsUsing(all, String(itemId)).then((r) => alive && setRows(mergeSides(r)));
+    return () => { alive = false; };
+  }, [all, itemId]);
+  useEffect(() => setShown(USED_PAGE), [profession, query]);
+  const found = rows ? filterUsed(rows, profession, query) : [];
+  const professions = rows ? usedProfessions(rows) : [];
+  let level: number | null | undefined;
+  return (
+    <section className="dbt-box dbt-usedpanel" aria-label="Нужен в рецептах">
+      <h5>Нужен в рецептах<em>{(rows?.length ?? count).toLocaleString("ru-RU")}</em></h5>
+      {!rows ? <p className="dbt-note">Загружаю…</p> : <>
+        {professions.length > 1 && <div className="dbt-profs small" role="group" aria-label="Профессия">
+          <button type="button" className={`dbt-sec${profession ? "" : " on"}`} aria-pressed={!profession} onClick={() => setProfession("")}>Все<em>{rows.length}</em></button>
+          {professions.map(([code, n]) => (
+            <button key={code} type="button" className={`dbt-sec${profession === code ? " on" : ""}`} aria-pressed={profession === code}
+              onClick={() => setProfession(profession === code ? "" : code)}>{PROFESSION[code] ?? code}<em>{n}</em></button>
+          ))}
+        </div>}
+        {rows.length > 10 && <div className="bst-search small"><IconSearch /><input className="field" placeholder="Найти рецепт" aria-label="Найти рецепт" value={query} onChange={(e) => setQuery(e.target.value)} /></div>}
+        <div className={`dbt-usedlist${found.length > 8 ? " long" : ""}`}>
+          {found.slice(0, shown).map((r) => {
+            const head = r.level !== level ? <div className="dbt-lvl">{r.level ? `Навык ${r.level}` : "Навык не указан"}</div> : null;
+            level = r.level;
+            return (
+              <Fragment key={r.ids[0]}>
+                {head}
+                <div className="dbt-urow">
+                  <span className="side-name">
+                    <RecipeLink id={r.ids[0]} name={r.name || `ID ${r.ids[0]}`} />
+                    <SideTag side={r.side} />
+                  </span>
+                  <small>{PROFESSION[r.profession] ?? r.profession}</small>
+                </div>
+              </Fragment>
+            );
+          })}
+          {!found.length && <p className="dbt-note">Ничего не найдено. Выберите «Все» или измените слово.</p>}
+          {found.length > shown && <button type="button" className="dbt-more-link" onClick={() => setShown((n) => n + USED_PAGE)}>Показать ещё ({found.length - shown})</button>}
+        </div>
+      </>}
+    </section>
   );
 }
 
@@ -446,11 +644,17 @@ function Parts({ parts }: { parts: Recipe["parts"] }) {
 
 const STEP_VERB: Record<string, string> = { kill: "Убить", loot: "Добыть", gather: "Собрать", buy: "Купить", drop: "Добыть", craft: "Создать", after: "Сначала выполнить" };
 const RACES: Record<string, string> = { pc_light: "Элийцы", pc_dark: "Асмодиане" };
-const REWARD: Record<string, string> = { exp: "Опыт", gold: "Кинары", abyss: "Очки Бездны", abyss_point: "Очки Бездны" };
+const ru = (n: number) => n.toLocaleString("ru-RU");
+/** The side of a quest's race line: Элийцы light, Асмодиане dark, both otherwise (the colour of its pill). */
+/** The order of a quest's rewards: experience, kinah, abyss points, then the rest and the items (as on the NPC's quest list). */
+const RANK: Record<string, number> = { exp: 0, gold: 1, ap: 2 };
+const rewardRank = (r: QuestCard["rewards"][number]) => (r.item ? 4 : RANK[rewardKind(r.type) ?? ""] ?? 3);
+const raceSide = (race: string) => (/элий/i.test(race) ? "light" : /асмод/i.test(race) ? "dark" : "both");
 
 /** A quest: its mark, the facts (category, race, level, place), who starts and ends it (on the map), the steps, the rewards. */
 function QuestDetail({ all, row }: { all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; row: SectionRow }) {
   const [card, setCard] = useState<QuestCard | null | undefined>(undefined);
+  const openMap = useOpenMap();
   useEffect(() => { let alive = true; setCard(undefined); questCard(all, row.id).then((c) => alive && setCard(c)); return () => { alive = false; }; }, [all, row.id]);
   const npcLine = (label: string, npc: QuestNpc | null, fallbackName = "") => (
     <div className="dbt-npc">
@@ -458,6 +662,8 @@ function QuestDetail({ all, row }: { all: NonNullable<Awaited<ReturnType<typeof 
       {npc ? <>
         <RefLink kind="npc" id={npc.id} name={npc.name} className="dbt-b" />
         {npc.zone && <span className="dbt-npc-zone">{npc.zone}</span>}
+        {npc.map_id && openMap && <button type="button" className="dbt-npc-pin" title={`Показать на карте: ${npc.name}`} aria-label={`Показать на карте: ${npc.name}`}
+          onClick={() => openMap({ type: "npc", npc: npc.id, name: npc.name, map_id: npc.map_id, at: npc.at ?? undefined })}><IconPin /></button>}
       </> : fallbackName ? <b>{fallbackName}</b> : <span className="dbt-npc-zone">в данных не указан</span>}
     </div>
   );
@@ -470,26 +676,26 @@ function QuestDetail({ all, row }: { all: NonNullable<Awaited<ReturnType<typeof 
     <div className="dbt-card dbt-quest dbt-in" key={row.id}>
       <div className="item-card in-db dbt-entity" role="region" aria-label={row.name}>
         <div className="ic-title dbt-quest-title">
-          <QuestIcon mark={mark} size={HEAD_ICON} />
-          <div className="dbt-quest-names"><b className={`ic-name dbt-${mark}`}>{row.name}</b>{guide?.name_en && <span>{guide.name_en}</span>}</div>
+          <QuestIcon mark={mark} size={HEAD_ICON} glow />
+          <div className="dbt-quest-names"><b className={`ic-name dbt-${mark}`}>{row.name}<SideBadge kind="quest" id={row.id} /></b>{guide?.name_en && <span>{guide.name_en}</span>}</div>
         </div>
         {card === undefined ? <div className="ic-text muted">Загружаю…</div> : !card ? <div className="ic-text muted">Задания нет в базе.</div> : <>
           <dl className="ic-pairs">
             <dt>Категория</dt><dd>{guide?.category || questLine(`${card.kind}|${card.zone}`)}</dd>
-            {(guide?.race || card.races.length > 0) && <><dt>Раса</dt><dd>{guide?.race || (card.races.length > 1 ? "Обе" : RACES[card.races[0]] ?? card.races[0])}</dd></>}
-            <dt>Уровень</dt><dd>{levels}{guide?.rec_level ? <span className="dbt-rec"> · рек. {guide.rec_level}</span> : null}</dd>
+            {(guide?.race || card.races.length > 0) && <><dt>Раса</dt><dd>{(() => { const race = guide?.race || (card.races.length > 1 ? "Обе" : RACES[card.races[0]] ?? card.races[0]); return <span className={`dbt-race dbt-race-${raceSide(race)}`}>{race}</span>; })()}</dd></>}
+            <dt>Уровень</dt><dd><b className="dbt-lv">{/^\d+$/.test(levels) ? <CountUp value={Number(levels)} /> : levels}</b>{guide?.rec_level ? <span className="dbt-rec"> · рек. {guide.rec_level}</span> : null}</dd>
             {(guide?.zone || card.zone) && <><dt>Локация</dt><dd>{guide?.zoneId ? <RefLink kind="zone" id={guide.zoneId} name={guide.zone || card.zone} /> : guide?.zone || card.zone}</dd></>}
             {classes && <><dt>Классы</dt><dd>{classes}</dd></>}
             {(guide?.repeat || card.repeatable) && <><dt>Повтор</dt><dd>{guide?.repeat || "можно повторять"}</dd></>}
           </dl>
-          {guide && guide.notes.length > 0 && <div className="ic-text muted">{guide.notes.join(" ")}</div>}
+          {guide && guide.notes.length > 0 && <div className="dbt-warn">{guide.notes.join(" ")}</div>}
           <hr className="ic-hr" />
           {npcLine("Берётся у", card.giver, guide?.giverName)}
           {(card.ender || guide?.enderName) && npcLine("Сдать", card.ender, guide?.enderName)}
           {guide && guide.needs.length > 0 && <>
             <div className="dbt-made-title">Нужны предметы</div>
             <ul className="dbt-parts">{guide.needs.map((n) => (
-              <li key={n.id}>{n.icon ? <Icon name={n.icon} size={PART_ICON} /> : <span className="icon blank dbt-part-blank" />}<RefLink kind="item" id={n.id} name={n.name} className={n.grade ? `g-${n.grade}` : ""} /><b>×{n.count}</b></li>))}</ul>
+              <li key={n.id}>{n.icon ? <Icon name={n.icon} size={PART_ICON} /> : <span className="icon blank dbt-part-blank" />}<RefLink kind="item" id={n.id} name={n.name} className={n.grade ? `g-${n.grade}` : ""} /><b>×<CountUp value={n.count} /></b></li>))}</ul>
           </>}
           <hr className="ic-hr" />
           {before.length > 0 && <>
@@ -522,12 +728,18 @@ function QuestDetail({ all, row }: { all: NonNullable<Awaited<ReturnType<typeof 
           {(card.rewards.length > 0 || guide?.title || (guide?.choice.length ?? 0) > 0) && <>
             <hr className="ic-hr" />
             <div className="dbt-made-title">Награда</div>
-            <ul className="dbt-parts">
-              {card.rewards.map((r, i) => r.item
-                ? <li key={i}>{r.item.icon ? <Icon name={r.item.icon} size={PART_ICON} /> : <span className="icon blank dbt-part-blank" />}<RefLink kind="item" id={r.item.id} name={r.item.name} className={r.item.grade ? `g-${r.item.grade}` : ""} /><b>{r.choice ? "на выбор · " : ""}×{r.amount}</b></li>
-                : <li key={i}><span>{REWARD[r.type] ?? r.type}</span><b>{r.amount.toLocaleString("ru-RU")}</b></li>)}
+            <ul className="dbt-parts dbt-rewards">
+              {[...card.rewards].sort((x, y) => rewardRank(x) - rewardRank(y)).map((r, i) => {
+                if (r.item) return <li key={i}><span className="dbt-rw-ic">{r.item.icon ? <Icon name={r.item.icon} size={PART_ICON} /> : <span className="icon blank dbt-part-blank" />}</span>
+                  <RefLink kind="item" id={r.item.id} name={r.item.name} className={r.item.grade ? `g-${r.item.grade}` : ""} /><b>{r.choice ? "на выбор · " : ""}×<CountUp value={r.amount} /></b></li>;
+                const kind = rewardKind(r.type);
+                if (!kind) return <li key={i}><span>{r.type}</span><b>{ru(r.amount)}</b></li>;
+                return r.amount > 0 ? <li key={i} className={`dbt-rw-${kind}`}><span className="dbt-rw-ic"><Icon name={REWARD_ICON[kind]} size={PART_ICON} /></span>
+                  <span>{REWARD_NAME[kind]}</span><b><CountUp value={r.amount} format={ru} /></b></li> : null;
+              })}
               {card.rewards.every((r) => !r.item) && (guide?.choice ?? []).map((c) => (
-                <li key={`c${c.id}`}>{c.icon ? <Icon name={c.icon} size={PART_ICON} /> : <span className="icon blank dbt-part-blank" />}<RefLink kind="item" id={c.id} name={c.name} className={c.grade ? `g-${c.grade}` : ""} /><b>на выбор · ×{c.count}</b></li>))}
+                <li key={`c${c.id}`}><span className="dbt-rw-ic">{c.icon ? <Icon name={c.icon} size={PART_ICON} /> : <span className="icon blank dbt-part-blank" />}</span>
+                  <RefLink kind="item" id={c.id} name={c.name} className={c.grade ? `g-${c.grade}` : ""} /><b>на выбор · ×<CountUp value={c.count} /></b></li>))}
               {guide?.title && <li><span>Титул</span><RefLink kind="title" id={guide.title} name={guide.title} className="dbt-title-reward dbt-b" /></li>}
             </ul>
           </>}

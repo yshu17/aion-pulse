@@ -22,9 +22,11 @@ export interface PickMenuProps {
   label: string;
   /** A class for an option's text by its value (a grade's colour). */
   tone?(value: string): string;
+  /** What stands after an option's name: a count, a badge. */
+  extra?(value: string): ReactNode;
 }
 
-export function PickMenu({ id, text, icon, lit, options, value, onPick, right, label, tone }: PickMenuProps) {
+export function PickMenu({ id, text, icon, lit, options, value, onPick, right, label, tone, extra }: PickMenuProps) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -46,6 +48,10 @@ export function PickMenu({ id, text, icon, lit, options, value, onPick, right, l
     window.addEventListener("pointerdown", outside);
     return () => window.removeEventListener("pointerdown", outside);
   }, [open]);
+
+  useEffect(() => { // a long list: the choice under the cursor stays in sight
+    if (open) document.getElementById(`${list}-${cursor}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, cursor, list]);
 
   const keys = (e: React.KeyboardEvent) => {
     if (!open) {
@@ -72,7 +78,7 @@ export function PickMenu({ id, text, icon, lit, options, value, onPick, right, l
           {options.map(([name, v], i) => (
             <li key={v} id={`${list}-${i}`} role="option" aria-selected={v === value} className={`${v === value ? "on" : ""}${i === cursor ? " cur" : ""}`}
               onPointerEnter={() => setCursor(i)} onClick={() => choose(v)}>
-              <span className={tone?.(v) || undefined}>{name}</span>{v === value && <IconCheck />}
+              <span className={tone?.(v) || undefined}>{name}</span>{extra && <span className="bst-pop-extra">{extra(v)}</span>}{v === value && <IconCheck />}
             </li>
           ))}
         </ul>

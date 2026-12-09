@@ -1,6 +1,6 @@
 // The alert sounds, as in Pulse: a WAV of the settings (sound_path for a match, notify_sound_path for the other
 // notifications) or the Windows exclamation, at sound_volume.
-// A plain browser has no files: a short tone instead.
+// A plain browser (the dev page, where the tests and QA run) is silent.
 import type { Platform } from "./platform";
 
 const WINDOWS_MEDIA = "C:\\Windows\\Media\\";
@@ -39,7 +39,7 @@ async function wavUrl(files: Platform, path: string): Promise<string | null> {
 /** A player for the settings: play() is cheap, the file is read once; it resolves when the sound is over. */
 export function makeSound(files: Platform | null, path: string, volumePercent: number): (halt?: AbortSignal) => Promise<void> {
   const volume = Math.min(Math.max(volumePercent, 0), 100) / 100;
-  if (files === null) return () => tone(volume);
+  if (files === null) return () => Promise.resolve();
   let url: Promise<string | null> | null = null;
   const find = async () => {
     const own = path ? await wavUrl(files, path) : null;
