@@ -5,6 +5,7 @@
  *   SERVERS                 the choices, in the order of the settings
  *   serverOf(value)         a stored value -> a known server (the removed hybrid is Legacy, anything else Empire)
  *   zoneShown(server, id)   whether the map lists a zone on that server (Legacy stops at level 50)
+ *   gearLevels(server, level) the calculator's level cap, the character's level within it, the gear list's lowest level
  *   chatOn(server, legacyChat) whether the «Чат» tab (the chat search) works: off on Legacy unless its switch is on
  */
 
@@ -48,4 +49,14 @@ const HIDDEN: Record<Server, Set<string>> = { empire: new Set(), legacy: new Set
 
 export function zoneShown(server: Server, mapId: string): boolean {
   return !HIDDEN[server].has(mapId);
+}
+
+/**
+ * The gear calculator's levels: Legacy stops at 50 and its list shows every level from 1 (its base is small);
+ * Empire's cap is 55 and its list starts ten levels below the character.
+ */
+export function gearLevels(server: Server, level: number): { cap: number; level: number; from: number } {
+  const cap = server === "legacy" ? 50 : 55;
+  const own = Math.min(Math.max(Math.round(level) || 1, 1), cap);
+  return { cap, level: own, from: server === "legacy" ? 1 : Math.max(1, own - 10) };
 }

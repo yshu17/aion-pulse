@@ -17,7 +17,9 @@ function sample(): All {
       (2, 'Меч', 'меч', 'i2', 'rare', 50, 'main_or_sub', 'sword', 'pc_light', '["fighter","knight"]', '{}', '[]', NULL, NULL, 1, NULL),
       (3, 'Щит', 'щит', 'i3', 'epic', 50, 'sub', 'shield', '', '["knight"]', '{"block":926}', '[]', 3, 1, 1, NULL),
       (4, 'Кираса', 'кираса', 'i4', 'epic', 55, 'torso', 'pl_torso', '', '["fighter","knight"]', '{}', '[]', 6, 1, 1, 7),
-      (5, 'Ёлочный меч', 'елочный меч', 'i5', 'common', 10, 'main_or_sub', 'sword', '', '["fighter"]', '{}', '[]', NULL, NULL, 0, NULL);
+      (5, 'Ёлочный меч', 'елочный меч', 'i5', 'common', 10, 'main_or_sub', 'sword', '', '["fighter"]', '{}', '[]', NULL, NULL, 0, NULL),
+      (6, 'Булава NPC MA_C002', 'булава npc ma_c002', 'i6', 'common', 1, 'main', 'mace', '', '["fighter"]', '{}', '[]', NULL, NULL, 1, NULL),
+      (7, 'test скорость атаки 100%', 'test скорость атаки 100%', 'i7', 'epic', 50, 'main', 'sword', '', '["fighter"]', '{}', '[]', NULL, NULL, 1, NULL);
     INSERT INTO gear_stone (id, name, icon, grade, level, stat, value) VALUES (10, 'Камень HP', 's', 'common', 10, 'maxhp', 20), (11, 'Камень HP', 's', 'rare', 50, 'maxhp', 60);
     INSERT INTO gear_set (id, name, items, bonuses) VALUES (7, 'Набор', '[4,8]', '[{"need":2,"stats":[["maxhp",100,false]]}]');
   `);
@@ -34,6 +36,13 @@ describe("the gear calculator's data", () => {
     expect(await gearGroups(all, "main", "fighter")).toEqual(["polearm", "sword"]);
     expect(await gearItem(all, 1)).toMatchObject({ grp: "polearm", basic: { mindamage: 285 }, bonus: [["maxhp", 347, false]], stones: 5, enchant: true, setId: null });
     expect((await gearItem(all, 5))!.enchant).toBe(false);
+  });
+
+  it("leaves NPCs' weapons and the developers' test items out of the lists", async () => {
+    const all = sample();
+    expect((await gearChoices(all, "main", { cls: "fighter" })).map((i) => i.id)).toEqual([1, 2, 5]);
+    expect((await gearChoices(all, "main", { query: "npc" })).map((i) => i.id)).toEqual([]);
+    expect(await gearGroups(all, "main", "fighter")).toEqual(["polearm", "sword"]);
   });
 
   it("gives the stones under a level and the sets by id", async () => {

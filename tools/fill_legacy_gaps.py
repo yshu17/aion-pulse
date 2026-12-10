@@ -22,6 +22,12 @@ What it writes into the Legacy base (Empire's data/pulse.db is only read):
     nearest_label(labels, x, y) -> the name of the closest label within LABEL_REACH, or None
     fill(legacy, empire, labels_path, legacy_skills=None, empire_skills=None) -> counts of what changed
     read_skill_fields(path) -> {skill id: {client field: value}} of a client_skills.xml
+    stone_slots(grade, optional) -> (manastone slots, of them optional) or None
+    read_slot_bonus(catalog) -> {item id: the client's option_slot_bonus}
+
+- gear_item.stones / stones_bonus (the calculator's manastone slots; the Legacy site's cards give none): Empire's card of the
+  same item of the same grade, else the grade's count plus the client's optional slots (option_slot_bonus). On Empire's cards
+  the rule holds for 92 % of the items up to level 50; the rest are items with 6 slots whatever their grade.
 """
 from __future__ import annotations
 
@@ -109,8 +115,44 @@ def skill_texts(db: sqlite3.Connection, legacy_skills: dict[int, dict], empire_s
     return len(repaired), len(added)
 
 
+# the manastone slots of an item of this grade without the optional ones (Empire's cards: common 1 … epic 5)
+GRADE_SLOTS = {"common": 1, "rare": 2, "legend": 3, "unique": 4, "epic": 5}
+STONE_GROUPS = ("sword", "mace", "dagger", "greatsword", "polearm", "staff", "bow", "spellbook", "orb", "shield")
+STONE_PARTS = ("torso", "pants", "shoulder", "glove", "shoes")
+
+
+def stone_slots(grade: str | None, optional: int) -> tuple[int, int] | None:
+    base = GRADE_SLOTS.get(str(grade or ""))
+    return None if base is None else (base + optional, optional)
+
+
+def read_slot_bonus(catalog: Path) -> dict[int, int]:
+    db = sqlite3.connect(f"file:{catalog.as_posix()}?mode=ro", uri=True)
+    try:
+        return {int(i): int(json.loads(f).get("option_slot_bonus") or 0)
+                for i, f in db.execute("SELECT id, fields_json FROM entries WHERE section = 'items'")}
+    finally:
+        db.close()
+
+
+def gear_stones(db: sqlite3.Connection, slot_bonus: dict[int, int]) -> tuple[int, int]:
+    takes = lambda grp: grp in STONE_GROUPS or grp.rsplit("_", 1)[-1] in STONE_PARTS  # noqa: E731
+    empire = {i: (g, s, b) for i, g, s, b in db.execute("SELECT id, grade, stones, stones_bonus FROM e.gear_item WHERE stones IS NOT NULL")}
+    copied, ruled = [], []
+    for item_id, grade, grp in db.execute("SELECT id, grade, grp FROM main.gear_item WHERE stones IS NULL").fetchall():
+        if not takes(str(grp)):
+            continue
+        twin = empire.get(item_id)
+        if twin and twin[0] == grade:
+            copied.append((twin[1], twin[2] or 0, item_id))
+        elif (slots := stone_slots(grade, slot_bonus.get(item_id, 0))):
+            ruled.append((*slots, item_id))
+    db.executemany("UPDATE main.gear_item SET stones = ?, stones_bonus = ? WHERE id = ?", copied + ruled)
+    return len(copied), len(ruled)
+
+
 def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int, dict] | None = None,
-         empire_skills: dict[int, dict] | None = None) -> dict[str, int]:
+         empire_skills: dict[int, dict] | None = None, slot_bonus: dict[int, int] | None = None) -> dict[str, int]:
     db = sqlite3.connect(legacy)
     db.execute("ATTACH ? AS e", (str(empire),))
     stats: dict[str, int] = {}
@@ -149,6 +191,8 @@ def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int,
     stats["npc_area"], stats["npc_region"] = len(areas), len(regions)
     if legacy_skills is not None and empire_skills is not None:
         stats["skill_text_repaired"], stats["skill_text_added"] = skill_texts(db, legacy_skills, empire_skills)
+    if slot_bonus is not None:
+        stats["gear_stones_empire"], stats["gear_stones_rule"] = gear_stones(db, slot_bonus)
     db.commit()
     db.execute("DETACH e")
     db.close()
@@ -159,5 +203,8 @@ if __name__ == "__main__":
     clients = ROOT / "client_extract"
     legacy_xml, empire_xml = clients / "legacy_catalog/raw/client_skills.xml", clients / "fresh_catalog/raw/client_skills.xml"
     skills = (read_skill_fields(legacy_xml), read_skill_fields(empire_xml)) if legacy_xml.is_file() and empire_xml.is_file() else (None, None)
-    print(json.dumps(fill(ROOT / "data" / "pulse_legacy.db", ROOT / "data" / "pulse.db", ROOT / "data" / "maps" / "labels.tsv", *skills),
+    catalog = clients / "legacy_catalog/catalog.sqlite"
+    bonus = read_slot_bonus(catalog) if catalog.is_file() else None
+    print(json.dumps(fill(ROOT / "data" / "pulse_legacy.db", ROOT / "data" / "pulse.db", ROOT / "data" / "maps" / "labels.tsv", *skills,
+                          slot_bonus=bonus),
                      ensure_ascii=False))

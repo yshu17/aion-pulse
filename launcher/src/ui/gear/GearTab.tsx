@@ -37,6 +37,11 @@ import { pulseDb } from "../db/pulseDb";
 import "../bestiary/bestiary.css";
 import "./gear.css";
 import { SideBadge } from "../SideBadge";
+import { gearLevels } from "../../core/settings/server";
+import { currentServer } from "../serverChoice";
+
+const CAP = gearLevels(currentServer, 1).cap; // Legacy stops at 50
+const PAGE = 300; // the picker's rows per load: scrolling to the end loads the next ones
 
 const BASE = (classStats as { classes: Record<string, BaseRow[]> }).classes;
 const PASSIVES = passiveTable as unknown as Parameters<typeof passiveSkills>[2];
@@ -67,7 +72,7 @@ function equipped(slots: SavedBuild["sets"][number]["slots"], items: Map<number,
 
 export function GearTab() {
   const [all, setAll] = useState<All | null | undefined>(undefined);
-  const [build, setBuild] = useState<SavedBuild>(load);
+  const [build, setBuild] = useState<SavedBuild>(() => { const b = load(); return { ...b, level: gearLevels(currentServer, b.level).level }; });
   const [items, setItems] = useState<Map<number, GearItem>>(new Map());
   const [stones, setStones] = useState<Stone[]>([]);
   const [sets, setSets] = useState<GearSet[]>([]);
@@ -162,8 +167,8 @@ export function GearTab() {
         <PickMenu id="gear-class" label="Класс" text={CLASSES.find(([id]) => id === build.cls)?.[1] ?? "Класс"} value={build.cls}
           onPick={(cls) => setBuild((b) => ({ ...b, cls }))} options={CLASSES.map(([id, name]): [string, string] => [name, id])} />
         <label className="gear-level">Уровень
-          <input type="number" min={1} max={55} value={build.level} aria-label="Уровень персонажа"
-            onChange={(e) => setBuild((b) => ({ ...b, level: Math.min(Math.max(Math.round(Number(e.target.value) || 1), 1), 55) }))} />
+          <input type="number" min={1} max={CAP} value={build.level} aria-label="Уровень персонажа"
+            onChange={(e) => setBuild((b) => ({ ...b, level: gearLevels(currentServer, Number(e.target.value)).level }))} />
         </label>
         <nav className="gear-sets" aria-label="Наборы">
           {build.sets.map((s, i) => (
@@ -456,18 +461,23 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet, fuseFor }: {
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState("");
   const [grp, setGrp] = useState(fuseFor?.grp ?? "");
-  const [minLevel, setMinLevel] = useState(Math.max(1, level - 10));
+  const [minLevel, setMinLevel] = useState(gearLevels(currentServer, level).from);
+  const [maxLevel, setMaxLevel] = useState(level);
+  const [limit, setLimit] = useState(PAGE);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => { setLimit(PAGE); list.current?.scrollTo(0, 0); }, [slot, cls, minLevel, maxLevel, grade, grp, query]);
+  const bound = (v: string) => Math.min(Math.max(Math.round(Number(v)) || 1, 1), level);
   const [rows, setRows] = useState<GearItem[] | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
   useEffect(() => { const t = setTimeout(() => setQuery(typed), 160); return () => clearTimeout(t); }, [typed]);
   useEffect(() => { gearGroups(all, slot, cls).then(setGroups); }, [all, slot, cls]);
   useEffect(() => {
     let alive = true;
-    setRows(null);
-    gearChoices(all, slot, { cls, levelMin: minLevel, levelMax: level, grade, grp, query, limit: 300 })
+    if (limit === PAGE) setRows(null); // a next page keeps the rows already shown
+    gearChoices(all, slot, { cls, levelMin: Math.min(minLevel, maxLevel), levelMax: Math.max(minLevel, maxLevel), grade, grp, query, limit })
       .then((r) => alive && setRows(fuseFor ? r.filter((i) => canFuse(fuseFor, i)) : r));
     return () => { alive = false; };
-  }, [all, slot, cls, level, minLevel, grade, grp, query, fuseFor]);
+  }, [all, slot, cls, minLevel, maxLevel, grade, grp, query, fuseFor, limit]);
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, [onClose]);
   const tip = useHoverTip(null);
   const summary = (i: GearItem) => {
@@ -495,11 +505,13 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet, fuseFor }: {
           <PickMenu id="gear-grade" label="Качество" text={grade ? gradeRu(grade) : "Качество"} lit={!!grade} value={grade} onPick={setGrade}
             options={[["Любое", ""], ...GRADES.map((g): [string, string] => [gradeRu(g), g])]} />
           <label className="gear-level">Ур. от
-            <input type="number" min={1} max={level} value={minLevel} onChange={(e) => setMinLevel(Math.min(Math.max(Number(e.target.value) || 1, 1), level))} />
-            до {level}
+            <input type="number" min={1} max={level} value={minLevel} aria-label="Уровень от" onChange={(e) => setMinLevel(bound(e.target.value))} />
+            до
+            <input type="number" min={1} max={level} value={maxLevel} aria-label="Уровень до" onChange={(e) => setMaxLevel(bound(e.target.value))} />
           </label>
         </div>
-        <ul className="gear-choices">
+        <ul ref={list} className="gear-choices" onScroll={(e) => { const u = e.currentTarget;
+          if (rows && rows.length >= limit && u.scrollTop + u.clientHeight > u.scrollHeight - 400) setLimit(limit + PAGE); }}>
           {rows === null ? <li className="dbt-note">Загружаю…</li> : !rows.length ? <li className="dbt-note">Ничего не нашлось: сбрось фильтры.</li>
             : rows.map((i) => (
               <li key={i.id}>

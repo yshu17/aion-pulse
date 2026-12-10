@@ -37,9 +37,13 @@ const row = (r: Record<string, any>): GearItem => ({
 
 const fold = (text: string) => text.toLowerCase().split("ё").join("е").trim();
 
+// NPCs' weapons and armour («Булава NPC MA_C002») and the developers' test items («test скорость атаки 100%»): the client
+// has them, no player wears them
+const PLAYER = "name NOT GLOB '*NPC*' AND name_key NOT LIKE 'test%'";
+
 /** The items of a doll slot: the newest first (level, then grade), at most `limit`. */
 export async function gearChoices(all: All, slot: SlotKey, o: ChoiceOptions = {}): Promise<GearItem[]> {
-  const where = ["slot IN (SELECT value FROM json_each(?))"];
+  const where = ["slot IN (SELECT value FROM json_each(?))", PLAYER];
   const args: unknown[] = [JSON.stringify(SLOT_FITS[slot])];
   if (slot === "sub") where.push("(grp = 'shield' OR slot = 'main_or_sub')");
   if (o.cls) { where.push("classes LIKE ?"); args.push(`%"${o.cls}"%`); }
@@ -60,7 +64,7 @@ export async function gearChoices(all: All, slot: SlotKey, o: ChoiceOptions = {}
 /** The groups a slot's items come in, for the «Тип» filter. */
 export async function gearGroups(all: All, slot: SlotKey, cls?: string): Promise<string[]> {
   const rows = await all(
-    `SELECT DISTINCT grp FROM gear_item WHERE slot IN (SELECT value FROM json_each(?))${slot === "sub" ? " AND (grp = 'shield' OR slot = 'main_or_sub')" : ""}`
+    `SELECT DISTINCT grp FROM gear_item WHERE ${PLAYER} AND slot IN (SELECT value FROM json_each(?))${slot === "sub" ? " AND (grp = 'shield' OR slot = 'main_or_sub')" : ""}`
     + `${cls ? " AND classes LIKE ?" : ""} ORDER BY grp`,
     cls ? [JSON.stringify(SLOT_FITS[slot]), `%"${cls}"%`] : [JSON.stringify(SLOT_FITS[slot])],
   );

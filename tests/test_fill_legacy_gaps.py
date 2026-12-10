@@ -96,3 +96,34 @@ def test_fill_repairs_skill_texts_from_the_clients_and_empire(tmp_path):
     assert stats["skill_text_repaired"] == 1 and stats["skill_text_added"] == 1
     again = fill(legacy, empire, labels, legacy_fields, empire_fields)
     assert again["skill_text_repaired"] == 0 and again["skill_text_added"] == 0
+
+
+def test_stone_slots_are_the_grade_s_count_and_the_client_s_optional_slots():
+    from tools.fill_legacy_gaps import stone_slots
+    assert stone_slots("common", 0) == (1, 0)
+    assert stone_slots("rare", 1) == (3, 1)
+    assert stone_slots("legend", 0) == (3, 0)
+    assert stone_slots("unique", 2) == (6, 2)
+    assert stone_slots("epic", 1) == (6, 1)
+    assert stone_slots("junk", 0) is None  # a grade the rule does not know: no slots rather than a guess
+
+
+def test_fill_gives_gear_its_stone_slots_from_empire_first_then_from_the_grade(tmp_path):
+    legacy, empire = tmp_path / "legacy.db", tmp_path / "empire.db"
+    gear = "INSERT INTO gear_item (id, name, name_key, grade, level, slot, grp, classes, basic, bonus, stones, stones_bonus, enchant) VALUES "
+    _base(empire, gear + "(1, 'Меч', 'меч', 'unique', 50, 'main', 'sword', '[]', '{}', '[]', 6, 0, 1),"
+                         "(2, 'Посох', 'посох', 'rare', 50, 'main', 'staff', '[]', '{}', '[]', 2, 0, 1);")
+    _base(legacy, gear + "(1, 'Меч', 'меч', 'unique', 50, 'main', 'sword', '[]', '{}', '[]', NULL, NULL, 1),"
+                         "(2, 'Посох', 'посох', 'legend', 50, 'main', 'staff', '[]', '{}', '[]', NULL, NULL, 1),"
+                         "(3, 'Лук', 'лук', 'rare', 40, 'main', 'bow', '[]', '{}', '[]', NULL, NULL, 1),"
+                         "(4, 'Серьга', 'серьга', 'rare', 40, 'earring', 'earring', '[]', '{}', '[]', NULL, NULL, 0);")
+    labels = tmp_path / "labels.tsv"
+    labels.write_text("", encoding="utf-8")
+    stats = fill(legacy, empire, labels, slot_bonus={2: 1, 3: 1, 4: 1})
+    db = sqlite3.connect(legacy)
+    got = dict((i, (s, b)) for i, s, b in db.execute("SELECT id, stones, stones_bonus FROM gear_item"))
+    assert got[1] == (6, 0)  # Empire's card of the same item and grade
+    assert got[2] == (4, 1)  # Empire's item has another grade: the rule, legend 3 + the client's optional one
+    assert got[3] == (3, 1)
+    assert got[4] == (None, None)  # jewellery takes no manastones
+    assert stats["gear_stones_empire"] == 1 and stats["gear_stones_rule"] == 2
