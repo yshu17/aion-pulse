@@ -3569,7 +3569,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-app"
-version = "2.5.7"
+version = "2.5.8"
 dependencies = [
  "rusqlite",
  "serde",

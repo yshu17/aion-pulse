@@ -8,7 +8,6 @@ import { allWanted, packRows, selectedSize, summaryText, type PackId, type PackR
 import { IconCheck } from "./icons";
 import { mapsArrived } from "./map/mapData";
 import { platform } from "./platform";
-import { Sec } from "./Sec";
 
 const BADGE: Record<PackState, string> = { ok: "установлено", newer: "есть новее", missing: "не скачано", unknown: "нет ответа", fixed: "в папке программы" };
 const mb = (bytes: number) => (bytes / 1048576).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
@@ -57,7 +56,7 @@ export function DataSection() {
   const wanted = rows ? allWanted(rows) : [];
   const size = rows ? selectedSize(rows, chosen) : 0;
   return (
-    <Sec id="data" title="Данные" className="data-packs">
+    <div className="data-packs">
       {!platform ? <div className="hint">Только в программе: в браузере скачивать нечего.</div> : !rows ? <div className="hint">Проверяю релизы на GitHub…</div> : <>
         <div className="hint">Что скачивается из релизов на GitHub. Можно взять только нужное.</div>
         {rows.map((r) => {
@@ -93,6 +92,6 @@ export function DataSection() {
         </div>
         {error && <div className="data-error" role="alert">Не удалось: {error}. Уже установленное не тронуто.</div>}
       </>}
-    </Sec>
+    </div>
   );
 }

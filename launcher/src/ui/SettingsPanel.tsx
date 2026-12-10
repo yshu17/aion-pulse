@@ -1,12 +1,13 @@
 import { m } from "motion/react";
 import { FADE, Glide, SPRING } from "./fx";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Config } from "../core/settings/config";
+import { currentPart, matches } from "../core/settings/ribbon";
 import { IconCheck, IconClose } from "./icons";
 import { UpdateRows } from "./UpdateNotice";
 import { DataSection } from "./DataSection";
-import { Sec } from "./Sec";
+import { PartIcon } from "./settingsIcons";
 import type { Boot } from "./useBoot";
 import { ServerDbs } from "./FirstRun";
 import { MAX_TOASTS_LIMIT } from "./useWatch";
@@ -44,7 +45,6 @@ function Seconds({ value, label, hint, min, max, unit = "с", onChange }: {
   );
 }
 
-/** Settings slide in from the right; every change is saved at once (config.json). */
 /** A sound to choose: the Windows signal, a sound of C:\Windows\Media, or an own WAV file (its path in a field under). */
 function SoundPick({ id, label, path, sounds, onPath, onTry }: {
   id: string; label: string; path: string; sounds: string[]; onPath(path: string): void; onTry(): void;
@@ -71,6 +71,29 @@ function SoundPick({ id, label, path, sounds, onPath, onTry }: {
   );
 }
 
+/** The parts of the settings in the ribbon's order: id (the icon too), title, what is inside. */
+const PARTS: [string, string, string][] = [
+  ["server", "Сервер", "Aion Empire или Aion Legacy"],
+  ["data", "Данные", "обновления и базы игры"],
+  ["search", "Поиск в чате", "что ловить в чате"],
+  ["found", "Когда нашлось", "реакция и повторы"],
+  ["sound", "Звук и уведомления", "звуки, громкость, тосты, напоминания"],
+  ["chat", "Чат", "история и хранение"],
+  ["side", "Метки стороны", "Элийцы и Асмодиане"],
+  ["game", "Игра", "папка игры и Chat.log"],
+];
+
+function Part({ id, children }: { id: string; children: ReactNode }) {
+  const [, title, sub] = PARTS.find(([p]) => p === id)!;
+  return (
+    <section className="part" data-part={id} aria-label={title}>
+      <h3><span className="part-ic"><PartIcon id={id} size={16} /></span>{title}<small>{sub}</small></h3>
+      <div className="group">{children}</div>
+    </section>
+  );
+}
+
+/** The settings: a glass layer over 80 % of the window, every part on one ribbon with an icon rail; every change is saved at once (config.json). */
 export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClose(): void; onTrySound(which: "match" | "notify"): void }) {
   const cfg = boot.config;
   const [word, setWord] = useState("");
@@ -112,20 +135,100 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
     return () => window.removeEventListener("keydown", esc);
   }, []);
 
+  // the search: a part shows when its title or any of its text holds the query; in a part found by its text only the
+  // switches and numbers that hold it stay (the other lines of the part stay too: a label, its field, a hint)
+  const [query, setQuery] = useState("");
+  const [current, setCurrent] = useState(PARTS[0][0]);
+  const [shown, setShown] = useState<string[]>(PARTS.map(([id]) => id));
+  const ribbon = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+
+  const visibleParts = () => [...(ribbon.current?.querySelectorAll<HTMLElement>(".part:not([hidden])") ?? [])];
+  const spy = () => {
+    const box = ribbon.current;
+    if (!box) return;
+    const parts = visibleParts();
+    const i = currentPart(parts.map((p) => p.offsetTop - box.offsetTop), box.scrollTop, box.clientHeight, box.scrollHeight);
+    if (i >= 0) setCurrent(parts[i].dataset.part ?? "");
+  };
+  const go = (id: string) => {
+    const box = ribbon.current, part = box?.querySelector<HTMLElement>(`[data-part="${id}"]`);
+    if (box && part && !part.hidden) box.scrollTo({ top: part.offsetTop - box.offsetTop, behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    const box = ribbon.current;
+    if (!box) return;
+    const now: string[] = [];
+    for (const part of box.querySelectorAll<HTMLElement>(".part")) {
+      const [, title, sub] = PARTS.find(([id]) => id === part.dataset.part)!;
+      const byTitle = matches(query, [title, sub]);
+      const lines = [...part.querySelectorAll<HTMLElement>(".group > .sw")];
+      for (const line of lines) line.hidden = !byTitle && !matches(query, [line.textContent ?? ""]);
+      part.hidden = !byTitle && !matches(query, [part.textContent ?? ""]);
+      if (!part.hidden) now.push(part.dataset.part ?? "");
+    }
+    setShown(now);
+    box.scrollTop = 0;
+    spy();
+  }, [query]);
+
+  useEffect(() => { // Ctrl+F: the search; ↑↓ outside a field: the previous / next part
+    const keys = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
+      const typing = (e.target as HTMLElement)?.closest?.("input, select, textarea");
+      if (typing || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+      e.preventDefault();
+      const ids = visibleParts().map((p) => p.dataset.part ?? "");
+      const k = ids.indexOf(current) + (e.key === "ArrowDown" ? 1 : -1);
+      if (ids.length) go(ids[Math.max(0, Math.min(ids.length - 1, k))]);
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [current]);
+
   return (
     <>
       <m.div className="scrim" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={FADE} />
-      <m.aside className="panel" initial={{ x: 56, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 56, opacity: 0, transition: FADE }}
-        transition={{ ...SPRING, opacity: FADE }} role="dialog" aria-label="Настройки" tabIndex={-1} ref={panel}>
-        <div className="ph">
-          <h2>Настройки</h2>
-          <span className={`saved${saved ? " on" : ""}`} aria-live="polite"><IconCheck />Сохранено</span>
-          <span className="spacer" />
-          <button className="btn icon-only" aria-label="Закрыть настройки" onClick={onClose}><IconClose /></button>
-        </div>
+      <m.section className="panel" initial={{ opacity: 0, y: 14, scale: 0.975 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 10, scale: 0.985, transition: FADE }} transition={{ ...SPRING, opacity: FADE }}
+        role="dialog" aria-modal="true" aria-label="Настройки" tabIndex={-1} ref={panel}>
+        <header className="ph">
+          <div className="ph-title"><h2>Настройки</h2><span>Всё на одной ленте · сохраняется сразу</span></div>
+          <label className="ph-search">
+            <PartIcon id="search" size={18} />
+            <input ref={search} value={query} placeholder="Найти настройку" aria-label="Найти настройку" autoComplete="off"
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setQuery(""); } }} />
+            <kbd>Ctrl F</kbd>
+          </label>
+          <button className="ph-close" aria-label="Закрыть настройки" onClick={onClose}><IconClose /></button>
+        </header>
         <div className="pb">
-          <UpdateRows />
-          <Sec id="search" title="Что искать в чате">
+          <nav className="rail" aria-label="Разделы настроек">
+            {PARTS.map(([id, title], i) => (
+              <Fragment key={id}>
+                {(i === 2 || i === PARTS.length - 1) && <span className="rail-sep" aria-hidden />}
+                <button type="button" className={`${current === id ? "on" : ""}${shown.includes(id) ? "" : " off"}`} aria-label={title}
+                  aria-current={current === id ? "true" : undefined} onClick={() => go(id)}>
+                  {current === id && <Glide group="settings-rail" className="rail-blob" />}
+                  <PartIcon id={id} /><span className="tip">{title}</span>
+                </button>
+              </Fragment>
+            ))}
+          </nav>
+          <div className="ribbon" ref={ribbon} onScroll={spy}>
+            <Part id="server">
+            <ServerDbs save={(server) => boot.saveNow({ server })} />
+            <Toggle on={cfg.chat_legacy} label="Чат на Legacy" hint="на Aion Legacy вкладка «Чат» и поиск по чату выключены; включи, чтобы искать и там"
+              onChange={(on) => save({ chat_legacy: on })} />
+            <div className="hint">У каждого сервера своя база, точки NPC и расписание; карта со сбором и крафтом общая. Окно перезапустится.</div>
+            </Part>
+            <Part id="data">
+              <UpdateRows />
+              <DataSection />
+            </Part>
+            <Part id="search">
             <div className="lbl" id="kw-label">Ключевые слова</div>
             <div className="tags" aria-labelledby="kw-label">
               {cfg.keywords.map((k) => (
@@ -150,18 +253,16 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
                 </button>
               ))}
             </div>
-          </Sec>
-
-          <Sec id="found" title="Когда нашлось">
+            </Part>
+            <Part id="found">
             <Toggle on={cfg.alert_mode === "nag"} label="Ждать «Принять»" hint="совпадение ждёт ответа и считается принятым или пропущенным"
               onChange={(on) => save({ alert_mode: on ? "nag" : "standard" })} />
             <Seconds value={cfg.react_sec} label="Время на реакцию" hint="потом совпадение считается пропущенным" min={5} max={600}
               onChange={(v) => save({ react_sec: v })} />
             <Seconds value={cfg.cooldown_sec} label="Не повторять одно и то же" hint="тот же ник с тем же текстом" min={0} max={3600}
               onChange={(v) => save({ cooldown_sec: v })} />
-          </Sec>
-
-          <Sec id="sound" title="Звук и уведомления">
+            </Part>
+            <Part id="sound">
             <SoundPick id="sound" label="Звук находки" path={cfg.sound_path} sounds={sounds}
               onPath={(path) => save({ sound_path: path })} onTry={() => onTrySound("match")} />
             <Toggle on={cfg.sound_loop} label="Повторять, пока не примешь" hint="звук находки звучит по кругу, пока совпадение ждёт «Принять»"
@@ -186,16 +287,14 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               ))}
             </div>
             <div className="hint">У события можно поставить своё время в его форме.</div>
-          </Sec>
-
-          <Sec id="chat" title="Чат">
+            </Part>
+            <Part id="chat">
             <Seconds value={cfg.chat_minutes} label="История при запуске" hint="сколько минут чата показать сразу" min={0} max={180}
               unit="мин" onChange={(v) => save({ chat_minutes: v })} />
             <Seconds value={cfg.chat_keep_min} label="Хранить сообщения" hint="через сколько минут старые сообщения исчезают из ленты (0 — не убирать)" min={0} max={180}
               unit="мин" onChange={(v) => save({ chat_keep_min: v })} />
-          </Sec>
-
-          <Sec id="side" title="Метки стороны">
+            </Part>
+            <Part id="side">
             <Toggle on={cfg.side_vendors} label="У торговцев" hint="в карточках предметов и рецептов" onChange={(on) => save({ side_vendors: on })} />
             <Toggle on={cfg.side_map} label="На карте и в сборе" hint="зоны, торговцы на карте, «Сбор на карте», зоны добычи" onChange={(on) => save({ side_map: on })} />
             <div className="lbl"><span id="side-names">Названия сторон</span></div>
@@ -206,16 +305,8 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               ))}
             </div>
             <div className="hint">У предметов, заданий, титулов и рецептов метки видны всегда.</div>
-          </Sec>
-
-          <Sec id="server" title="Сервер">
-            <ServerDbs save={(server) => boot.saveNow({ server })} />
-            <Toggle on={cfg.chat_legacy} label="Чат на Legacy" hint="на Aion Legacy вкладка «Чат» и поиск по чату выключены; включи, чтобы искать и там"
-              onChange={(on) => save({ chat_legacy: on })} />
-            <div className="hint">У каждого сервера своя база, точки NPC и расписание; карта со сбором и крафтом общая. Окно перезапустится.</div>
-          </Sec>
-
-          <Sec id="game" title="Игра">
+            </Part>
+            <Part id="game">
             <Toggle on={cfg.game_check} label="Проверять, запущена ли игра" hint="нет процесса Aion — слежение останавливается и приходит уведомление"
               onChange={(on) => save({ game_check: on })} />
             <div className="lbl"><label htmlFor="game">Папка игры</label></div>
@@ -227,12 +318,15 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               {logState === "found" ? `Chat.log найден: ${boot.chatLog}` : logState === "missing"
                 ? `Не найден: ${boot.chatLog}. Проверь папку игры.` : logState === "checking" ? "Проверяю…" : "В браузере файлов нет: демо-чат"}
             </div>
-          </Sec>
-
-          <DataSection />
-
+            </Part>
+            {shown.length === 0 && <div className="ribbon-empty"><b>Ничего не нашлось</b>Попробуй «звук», «Legacy» или «Chat.log»</div>}
+          </div>
         </div>
-      </m.aside>
+        <footer className="pf">
+          <span className={`saved${saved ? " on" : ""}`} aria-live="polite"><IconCheck />Сохранено</span>
+          <span className="pf-keys"><span><kbd>Esc</kbd>закрыть</span><span><kbd>↑</kbd><kbd>↓</kbd>разделы</span></span>
+        </footer>
+      </m.section>
     </>
   );
 }
