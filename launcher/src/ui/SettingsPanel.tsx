@@ -73,8 +73,8 @@ function SoundPick({ id, label, path, sounds, onPath, onTry }: {
 
 /** The parts of the settings in the ribbon's order: id (the icon too), title, what is inside. */
 const PARTS: [string, string, string][] = [
-  ["server", "Сервер", "Aion Empire или Aion Legacy"],
-  ["data", "Данные", "обновления и базы игры"],
+  ["server", "Сервер", "у каждого своя база, точки NPC и расписание"],
+  ["data", "Данные", "скачиваются из релизов на GitHub"],
   ["search", "Поиск в чате", "что ловить в чате"],
   ["found", "Когда нашлось", "реакция и повторы"],
   ["sound", "Звук и уведомления", "звуки, громкость, тосты, напоминания"],
@@ -219,10 +219,10 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
           </nav>
           <div className="ribbon" ref={ribbon} onScroll={spy}>
             <Part id="server">
-            <ServerDbs save={(server) => boot.saveNow({ server })} />
-            <Toggle on={cfg.chat_legacy} label="Чат на Legacy" hint="на Aion Legacy вкладка «Чат» и поиск по чату выключены; включи, чтобы искать и там"
+            <ServerDbs compact save={(server) => boot.saveNow({ server })} />
+            <Toggle on={cfg.chat_legacy} label="Чат на Legacy" hint="вкладка «Чат» и поиск по чату"
               onChange={(on) => save({ chat_legacy: on })} />
-            <div className="hint">У каждого сервера своя база, точки NPC и расписание; карта со сбором и крафтом общая. Окно перезапустится.</div>
+            <div className="hint">Смена сервера перезапускает окно. Карта со сбором и крафтом общая.</div>
             </Part>
             <Part id="data">
               <UpdateRows />

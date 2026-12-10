@@ -3,7 +3,8 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNod
 
 import type { FeedMode } from "./chatRows";
 import { Feed } from "./Feed";
-import { IconBug, IconCheck, IconLeft, IconOverlay, IconPlay, IconReset, IconSettings, IconStop } from "./icons";
+import { IconPlay, IconReset, IconStop } from "./icons";
+import { PartIcon } from "./settingsIcons";
 import { reportText } from "./bugReport";
 import { copyText } from "./map/GatherPanel";
 import { closeCardWindow, openCardWindow } from "./cardLink";
@@ -220,19 +221,19 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
       <header className="top">
         <span className="brand">Pulse<i>+</i></span>
         <span className={`server-badge ${currentServer}`} title={`Сервер: ${serverInfo(currentServer).name} (меняется в настройках)`}>{serverInfo(currentServer).badge}</span>
-        <button type="button" className="btn icon-only back" disabled={!trail.length} aria-label="Назад"
-          title={trail.length ? `Назад: ${tabLabel(trail[trail.length - 1])} (Alt+←)` : "Назад: некуда"} onClick={goBack}><IconLeft /></button>
+        <button type="button" className="sys-ic back" disabled={!trail.length} aria-label="Назад"
+          title={trail.length ? `Назад: ${tabLabel(trail[trail.length - 1])} (Alt+←)` : "Назад: некуда"} onClick={goBack}><PartIcon id="back" size={18} /></button>
         <TopTabs tab={tab} noDb={noDb} hidden={chatTab ? [] : ["Чат"]} onPick={(id) => { if (id === "Карта" && tab === "Карта") setMapHome((n) => n + 1); go(id); }} />
         <span className="spacer" />
         <MapsButton />
-        <button className={`btn icon-only${overlay ? " active" : ""}`} disabled={!boot.platform} aria-pressed={overlay}
+        <button className={`sys-ic${overlay ? " on" : ""}`} disabled={!boot.platform} aria-pressed={overlay}
           title={boot.platform ? (overlay ? "Overlay: вернуть основное окно" : "Overlay: основное окно сворачивается, поверх игры остаётся накладка") : "Overlay: только в программе"}
-          aria-label="Overlay" onClick={() => { if (overlay) { setOverlay(false); leaveOverlay(); } else { setOverlay(true); enterOverlay(); } }}><IconOverlay /></button>
-        <button className="btn icon-only" aria-label="Сообщить об ошибке" title="Сообщить об ошибке: данные для отчёта копируются в буфер обмена"
+          aria-label="Overlay" onClick={() => { if (overlay) { setOverlay(false); leaveOverlay(); } else { setOverlay(true); enterOverlay(); } }}><PartIcon id="overlay" /></button>
+        <button className={`sys-ic${reported ? " done" : ""}`} aria-label="Сообщить об ошибке" title="Сообщить об ошибке: данные для отчёта копируются в буфер обмена"
           onClick={() => { copyText(reportText({ tab, watching: watch.watching, chatLog: boot.chatLog })).then(() => { setReported(true); setTimeout(() => setReported(false), 2500); }); }}>
-          {reported ? <IconCheck /> : <IconBug />}</button>
-        <button className={`btn icon-only${settings ? " active" : ""}`} aria-label="Настройки" title="Настройки" aria-expanded={settings}
-          onClick={() => setSettings(true)}><IconSettings /></button>
+          <PartIcon id={reported ? "check" : "bug"} /></button>
+        <button className={`sys-ic${settings ? " on" : ""}`} aria-label="Настройки" title="Настройки" aria-expanded={settings}
+          onClick={() => setSettings(true)}><PartIcon id="settings" /></button>
       </header>
 
       <div className="panes">

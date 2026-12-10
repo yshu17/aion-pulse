@@ -9,6 +9,8 @@ import { baseId, checkReset, daysText, EMPTY_RESETS, nextOwnId, parseResets, rem
 import { addPreset, emptyState, PresetStore, PRESETS_FILE, readPresets, removePreset, renamePreset, ScheduleState, switchPreset, writePresets } from "../../core/schedule/presets";
 import empireSchedule from "../../../../data/schedule.json?raw";
 import { scheduleOf } from "../../core/schedule/serverSchedule";
+import { applyTemplate, readTemplate } from "../../core/schedule/template";
+import { pulseDb } from "../db/pulseDb";
 import { currentServer } from "../serverChoice";
 import type { Boot } from "../useBoot";
 import { countdown, slotOf, TONE_NAME, Tone } from "./layout";
@@ -58,7 +60,7 @@ export interface Undo {
 const legacySchedule = Object.values(import.meta.glob("../../../../data/schedule_legacy.json", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[0];
 const scheduleText = scheduleOf(currentServer, empireSchedule, legacySchedule);
 const data = JSON.parse(scheduleText) as { events: ScheduleEvent[]; resets: { name: string; when: string; day?: string; time: string }[] };
-const base = parseEvents(scheduleText);
+const grid = parseEvents(scheduleText); // the server's grid; the database's template changes it (core/schedule/template.ts)
 const COLOR_OF: Record<Chip, string> = { "Дерадиконы": TONE_NAME.blue, "Арены": TONE_NAME.green, "Осады": TONE_NAME.teal, "Прочее": TONE_NAME.amber, "Своё": TONE_NAME.purple };
 const KNOWN = knownFingerprint(data as unknown as Record<string, unknown>);
 // a grid without a picture of the knowledge base (Legacy) is not compared with Empire's page at the start
@@ -129,7 +131,13 @@ export function useSchedule(boot: Boot, notify: (title: string, text: string) =>
     });
   }, [boot.platform, boot.ownFile, boot.ready]);
 
-  const events = useMemo(() => custom.current.merge(base).filter((e) => slotOf(e) !== null), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [base, setBase] = useState<ScheduleEvent[]>(grid);
+  useEffect(() => { // the default schedule of the server's database, under the user's own changes
+    let alive = true;
+    pulseDb().then((all) => (all ? readTemplate(all) : null)).then((template) => { if (alive && template) setBase(applyTemplate(grid, template)); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const events = useMemo(() => custom.current.merge(base).filter((e) => slotOf(e) !== null), [version, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const hiddenGroups = useMemo(() => new Set(cfg.schedule_hidden), [cfg.schedule_hidden]);
   const visible = useMemo(() => events.filter((e) => !hiddenGroups.has(chipOf(e))), [events, hiddenGroups]);
   const counts = useMemo(() => {

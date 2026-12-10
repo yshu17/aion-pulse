@@ -5,7 +5,8 @@
 Writes local/PulseDb/pulse-db-<id>.zip and local/PulseDb/db_pack.json, and data/db_pack.json (the record of the pack the bundled
 pulse.db is: the program compares it with the one on the release). To publish a new database upload BOTH files of local/PulseDb
 to the release «db-latest» (replace the old db_pack.json); programs that carry an older database offer the update. Nothing is
-uploaded by this script. A pack of the same pulse.db is not built again: the record keeps its time.
+uploaded by this script. A pack of the same pulse.db is not built again: the record keeps its time. The server's default
+schedule (data/schedule_template*.json, tools/schedule_template.py) is put into the database first.
 
 --server legacy packs data/pulse_legacy.db the same way: local/PulseDb/pulse-legacy-db-<id>.zip and db_pack_legacy.json (also
 data/db_pack_legacy.json). The program comes without a database (docs/concepts/first-run): its first start downloads the pack of
@@ -24,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core.pulse_db.pack import make_pack, write_record  # noqa: E402
+from core.schedule.schedule_template import put_template  # noqa: E402
 
 
 def main() -> int:
@@ -39,6 +41,9 @@ def main() -> int:
     if not db.is_file():
         print(f"{db} is missing: run tools/build_pulse_db.py first", file=sys.stderr)
         return 1
+    template = ROOT / "data" / ("schedule_template_legacy.json" if legacy else "schedule_template.json")
+    if template.is_file() and put_template(db, json.loads(template.read_text(encoding="utf-8"))):  # tools/schedule_template.py
+        print(f"{template.name} put into {db.name}")
     record_path = ROOT / "data" / record_name
     previous = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else None
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

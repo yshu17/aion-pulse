@@ -58,7 +58,6 @@ export function DataSection() {
   return (
     <div className="data-packs">
       {!platform ? <div className="hint">Только в программе: в браузере скачивать нечего.</div> : !rows ? <div className="hint">Проверяю релизы на GitHub…</div> : <>
-        <div className="hint">Что скачивается из релизов на GitHub. Можно взять только нужное.</div>
         {rows.map((r) => {
           const can = r.state === "newer" || r.state === "missing";
           const body = <>

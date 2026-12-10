@@ -136,7 +136,7 @@ export function NoDb({ label, onPick }: { label: string; onPick(): void }) {
 
 /** «Настройки → Сервер»: each server with its database on this computer or its download size. A server without a database
  * is downloaded first; the window then starts again on it. A server with one switches at once. */
-export function ServerDbs({ save }: { save(server: Server): Promise<void> }) {
+export function ServerDbs({ save, compact = false }: { save(server: Server): Promise<void>; compact?: boolean }) {
   const [status, setStatus] = useState<Partial<Record<Server, { present: boolean; size: number; canInstall: boolean }>>>({});
   const [busy, setBusy] = useState<{ server: Server; percent: number } | null>(null);
   const [error, setError] = useState("");
@@ -172,13 +172,13 @@ export function ServerDbs({ save }: { save(server: Server): Promise<void> }) {
 
   return (
     <>
-      <div className="servers" role="radiogroup" aria-label="Сервер">
+      <div className={`servers${compact ? " compact" : ""}`} role="radiogroup" aria-label="Сервер">
         {SERVERS.map((s) => {
           const st = status[s.id];
           const on = currentServer === s.id;
           const note = busy?.server === s.id ? `Загружаю… ${busy.percent}%`
-            : !st ? s.hint
-            : st.present ? (on ? "База загружена, сервер выбран" : "База загружена — переключить")
+            : !st ? (compact ? "" : s.hint)
+            : st.present ? (compact ? (on ? "выбран" : "переключить") : on ? "База загружена, сервер выбран" : "База загружена — переключить")
             : st.size > 0 ? `Нет базы — загрузить ${Math.max(1, Math.round(st.size / 1048576))} МБ` : "Нет базы — загрузить";
           return (
             <button key={s.id} type="button" role="radio" aria-checked={on} disabled={busy !== null}
