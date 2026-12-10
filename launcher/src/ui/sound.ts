@@ -56,13 +56,17 @@ export function makeSound(files: Platform | null, path: string, volumePercent: n
     if (halt?.aborted) return;
     if (src === null) return tone(volume);
     const audio = new Audio(src);
-    halt?.addEventListener("abort", () => { audio.pause(); audio.dispatchEvent(new Event("ended")); });
+    // one listener per play on a signal that lives through the whole ringing: taken off when this play ends
+    const stop = () => { audio.pause(); audio.dispatchEvent(new Event("ended")); };
+    halt?.addEventListener("abort", stop, { once: true });
     audio.volume = volume;
     try {
       await audio.play();
     } catch {
+      halt?.removeEventListener("abort", stop);
       return tone(volume);
     }
     await new Promise<void>((done) => { audio.onended = () => done(); audio.onerror = () => done(); });
+    halt?.removeEventListener("abort", stop);
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { durationText, effectLines, tipPlace } from "./tips";
+import { durationText, effectLines, screenTipPlace, tipPlace } from "./tips";
 
 const stat = (name: string, value: number, relative = false, remain = 180000) =>
   ({ id: 1, type: "statup", remain_time: remain, stats: [{ name, value: { value, relative } }] });
@@ -46,5 +46,15 @@ describe("where the tooltip stands (task 1: by the pointer, inside the window)",
   it("keeps a box taller than the room on either side inside the window", () => {
     expect(tipPlace([500, 350], [300, 690], view)).toEqual({ x: 514, y: 8 });
     expect(tipPlace([2, 2], [300, 200], [250, 700]).x).toBe(8);
+  });
+});
+
+describe("the tooltip on the screen, outside the program's window", () => {
+  const area = { x: 1920, y: 0, width: 1920, height: 1040 }; // a second monitor's work area, physical pixels
+  it("stands below and right of the pointer, gaps in the monitor's scale", () => {
+    expect(screenTipPlace([2000, 100], [600, 400], area, 1.5)).toEqual({ x: 2021, y: 121 });
+  });
+  it("is kept inside the monitor, not the window: a tall card goes up to the work area's top margin", () => {
+    expect(screenTipPlace([3000, 900], [600, 1100], area, 1)).toEqual({ x: 3014, y: 8 });
   });
 });

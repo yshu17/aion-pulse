@@ -128,3 +128,6 @@ html.card-mode, html.card-mode body, html.card-mode #root { background: transpar
 .item-card .ic-add { margin-left: 5px; font-style: normal; font-weight: 700; color: #6fd26a; }
 .item-card .ic-stone-extra { margin: 4px 0; } .item-card .ic-stone-extra-title { margin: 6px 0 2px; color: #6fd26a; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
 .item-card .ic-stone-extra .ic-grid dt, .item-card .ic-stone-extra .ic-grid dd { color: #6fd26a; }
+
+/* the enchant level before the name, as the game's card has it («+2 Копье Морхейма»): the calculator's slot and its tooltip */
+.item-card .ic-enchant { color: var(--warning); font-weight: 700; margin-right: 6px; }

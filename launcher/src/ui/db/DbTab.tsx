@@ -8,7 +8,7 @@ import { bonusLine, cleanSkillText } from "../../core/items/statNames";
 import { SkillText } from "../SkillText";
 import type { Block } from "../../core/items/card";
 import { DropTable } from "./DropTable";
-import { entityCard, itemSkill, itemSources, linkParts, questCard, questKind, type ItemSkill, type ItemSources, type QuestCard, type QuestNpc } from "../../core/db/catalogCard";
+import { entityCard, itemSkill, itemSources, linkParts, questCard, questKind, type ItemSkill, type ItemSources, type QuestCard, type QuestGift, type QuestNpc } from "../../core/db/catalogCard";
 import { recipe as readRecipe, recipeExtra, recipeRowsUsing, type Recipe, type RecipeExtra } from "../../core/db/game";
 import { filterUsed, mergeSides, usedProfessions, type UsedRow } from "../../core/db/usedIn";
 import type { GatherSource } from "../../core/map/gathering";
@@ -290,9 +290,10 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
   const [copied, setCopied] = useState(false);
   const [allRecipes, setAllRecipes] = useState(false); // the long lists are folded until asked for
   const [allVendors, setAllVendors] = useState(false);
+  const [allQuests, setAllQuests] = useState(false);
   useEffect(() => {
     let alive = true;
-    setWhere(null); setSkill(null); setCopied(false); setAllRecipes(false); setAllVendors(false);
+    setWhere(null); setSkill(null); setCopied(false); setAllRecipes(false); setAllVendors(false); setAllQuests(false);
     itemSources(all, row.id).then((w) => alive && setWhere(w));
     if (section === "skill_books" || section === "stigmas" || section === "items") itemSkill(all, row.id).then((s) => alive && setSkill(s));
     return () => { alive = false; };
@@ -301,7 +302,12 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
   const sources = useGatherSources(Number(row.id), row.name);
   // the recipes that make it: the copies of both sides are one, with the first copy's parts
   const making = useMemo(() => (where ? mergeSides(where.recipes).map((m) => [where.recipes.find((r) => r.id === m.ids[0])!, m.side] as const) : []), [where]);
-  const absent = where ? [where.dropNamed ? "" : where.dropTotal ? "Кто роняет, в базе не названо" : "С монстров не падает", where.recipes.length ? "" : "Не создаётся", where.vendors.length ? "" : "Не продаётся"].filter(Boolean) : [];
+  // the recipes whose critical result it is, one row for both sides' copies
+  const critting = useMemo(() => (where ? mergeSides(where.crits).map((m) => [where.crits.find((r) => r.id === m.ids[0])!, m.side] as const) : []), [where]);
+  // nothing in the data says where it comes from: one honest line instead of three «no»
+  const unknown = where !== null && !where.dropTotal && !where.recipes.length && !where.crits.length && !where.vendors.length && !where.quests.length && !sources.length;
+  const absent = !where ? [] : unknown ? ["Источник в данных не указан"]
+    : [where.dropNamed ? "" : where.dropTotal ? "Кто роняет, в базе не названо" : "С монстров не падает", where.recipes.length || where.crits.length ? "" : "Не создаётся", where.vendors.length ? "" : "Не продаётся"].filter(Boolean);
   // the long lists (who drops it, the recipes it goes into) get their own column; the rest goes under the tooltip
   const split = where !== null && (where.dropNamed > 0 || where.usedIn > 0);
   // with the drop table on the right, the recipe list goes under the tooltip, where there is room
@@ -324,7 +330,7 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
         {classes.length > 0 && <p className="dbt-note">Классы: {classes.join(", ")}</p>}
       </div>
     )}
-    {!where ? <p className="dbt-note">Загружаю, откуда предмет…</p> : (sources.length > 0 || where.recipes.length > 0 || where.vendors.length > 0) && (
+    {!where ? <p className="dbt-note">Загружаю, откуда предмет…</p> : (sources.length > 0 || where.recipes.length > 0 || where.crits.length > 0 || where.quests.length > 0 || where.vendors.length > 0) && (
       <div className="dbt-box dbt-get">
         <h5>Где взять</h5>
         {sources.length > 0 && <div className="dbt-how"><b>Собрать</b><div><GatherSources sources={sources} /></div></div>}
@@ -337,6 +343,18 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
           ))}
           {making.length > 2 && <button type="button" className="dbt-more-link" aria-expanded={allRecipes} onClick={() => setAllRecipes((v) => !v)}>
             {allRecipes ? "Свернуть" : `Все рецепты (${making.length})`}</button>}
+        </div></div>}
+        {critting.length > 0 && <div className="dbt-how"><b title="Редкий результат при создании по рецепту (крит)">Крит</b><div>
+          {critting.map(([r, side]) => (
+            <div key={r.id} className="dbt-li"><span className="side-name"><RecipeLink id={r.id} name={r.name || r.product?.name || `ID ${r.id}`} /><SideTag side={side} /></span>
+              <span>{PROFESSION[r.profession] ?? r.profession}{r.level ? ` · навык ${r.level}` : ""}</span></div>
+          ))}
+          <p className="dbt-note">Получается вместо обычного предмета, если создание прошло с критом</p>
+        </div></div>}
+        {where.quests.length > 0 && <div className="dbt-how"><b>Задание</b><div>
+          {(allQuests ? where.quests : where.quests.slice(0, 3)).map((q) => <QuestGiftRow key={q.id} quest={q} />)}
+          {where.quests.length > 3 && <button type="button" className="dbt-more-link" aria-expanded={allQuests} onClick={() => setAllQuests((v) => !v)}>
+            {allQuests ? "Свернуть" : `Все задания (${where.quests.length})`}</button>}
         </div></div>}
         {where.vendors.length > 0 && <div className="dbt-how"><b>Купить</b><div>
           {(allVendors ? where.vendors : where.vendors.slice(0, 3)).map((v) => <VendorRow key={`${v.id}-${v.kind}`} vendor={v} />)}
@@ -571,6 +589,19 @@ const SIDE_NAME: Record<string, string> = { light: "Элийцы", dark: "Асм
 function RecipeLink({ id, name }: { id: string; name: string }) {
   const open = useOpenRef();
   return open ? <button type="button" className="dbt-link dbt-link-recipe dbt-b" title="Открыть рецепт" onClick={() => open({ kind: "recipe", id, name })}>{name}</button> : <span>{name}</span>;
+}
+
+/** A quest that gives the item: its name opens it in «Задания», its side, level, and whether the item is one of the rewards to choose from. */
+function QuestGiftRow({ quest }: { quest: QuestGift }) {
+  const open = useOpenRef();
+  const side = quest.race === "pc_light" ? "light" : quest.race === "pc_dark" ? "dark" : "both";
+  const name = quest.name || `ID ${quest.id}`;
+  return (
+    <div className="dbt-li">
+      <span className="side-name">{open ? <button type="button" className="dbt-link dbt-b" title="Открыть в «База данных → Задания»" onClick={() => open({ kind: "quest", id: quest.id, name })}>{name}</button> : <span>{name}</span>}<SideTag side={side} /></span>
+      <span>{[quest.level ? `ур. ${quest.level}` : "", quest.choice ? "на выбор" : "", quest.amount > 1 ? `×${quest.amount}` : ""].filter(Boolean).join(" · ")}</span>
+    </div>
+  );
 }
 
 const USED_PAGE = 150;

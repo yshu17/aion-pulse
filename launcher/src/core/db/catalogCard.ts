@@ -1,14 +1,14 @@
 /**
  * What the «База данных» card shows beside an item, and the cards of the other sections (pulse.db, schema 5).
  *
- *   itemSources(all, itemId) -> { drops, dropTotal, dropNamed, recipes, usedIn, vendors }   where an item comes from
+ *   itemSources(all, itemId) -> { drops, dropTotal, dropNamed, recipes, crits, quests, usedIn, vendors }   where an item comes from
  *   itemDrops(all, itemId, limit?) -> NpcRef[]      the NPCs that drop it by name (all of them without a limit: the card's «Показать всех»)
  *   itemSkill(all, itemId) -> ItemSkill | null     the skill a skill book teaches or a stigma gives
  *   entityCard(all, entity, id) -> Row | null      a title, a pet, a quest or a recipe as a card
  *   linkParts(text, links) -> (string | GuideLink)[]   a guide's line cut at the names it links (an NPC, an item, a zone)
  */
 
-import { recipesFor, type Recipe } from "./game";
+import { recipesCritting, recipesFor, type Recipe } from "./game";
 import type { All } from "./npcPoints";
 import { unpackIds } from "./packed";
 
@@ -20,11 +20,29 @@ export interface ItemSources {
   dropTotal: number;    // how many NPCs drop it
   dropNamed: number;    // how many of them the card can list (the technical records left out): the full list's length
   recipes: Recipe[];    // the recipes that make it
+  crits: Recipe[];      // the recipes whose critical result it is (a master craft's «combo»)
+  quests: QuestGift[];  // the quests that give it as a reward
   usedIn: number;       // how many recipes need it
   vendors: (NpcRef & { kind: string; map_id: string })[]; // map_id: a zone it stands in, "" unknown
 }
 
+/** A quest that gives the item: choice = one of the rewards to pick from (by class or a plain choice), amount = how many. */
+export interface QuestGift { id: string; name: string; level: number | null; race: string; choice: boolean; amount: number }
+
 const DROPS_SHOWN = 8;
+
+async function questGifts(all: All, itemId: number): Promise<QuestGift[]> {
+  const rows = await all("SELECT q.id, q.name, q.min_level, q.race, json_extract(j.value, '$.group') AS grp, json_extract(j.value, '$.amount') AS amount "
+    + "FROM quest q, json_each(q.rewards) j WHERE q.rewards LIKE ? AND CAST(json_extract(j.value, '$.item') AS INTEGER) = ? ORDER BY q.min_level, q.id", [`%${itemId}%`, itemId]);
+  const out = new Map<string, QuestGift>(); // one line per quest: a class choice lists the item once per class
+  for (const r of rows) {
+    const id = String(r.id);
+    if (out.has(id)) continue;
+    out.set(id, { id, name: String(r.name ?? ""), level: r.min_level ?? null, race: String(r.race ?? ""),
+      choice: String(r.grp ?? "").includes("selectable"), amount: Number(r.amount ?? 1) || 1 });
+  }
+  return [...out.values()];
+}
 // the NPCs a card can name: technical records («DF4_ЕжедневныйКвест_…») stay out
 const NAMED = "FROM npc WHERE id IN (SELECT CAST(value AS TEXT) FROM json_each(?)) AND name <> '' AND service = 0 AND instr(name, '_') = 0";
 
@@ -41,12 +59,14 @@ export async function itemDrops(all: All, itemId: number, limit?: number): Promi
 }
 
 export async function itemSources(all: All, itemId: number): Promise<ItemSources> {
-  const [ids, used, sold, recipes] = await Promise.all([
+  const [ids, used, sold, recipes, crits, quests] = await Promise.all([
     droppers(all, itemId),
     all("SELECT count(DISTINCT recipe_id) AS n FROM recipe_part WHERE item_id = ?", [itemId]),
     all("SELECT v.npc_id, v.kind, coalesce(n.name, '') AS name, (SELECT min(z.map_id) FROM npc_zone z WHERE z.npc_id = v.npc_id) AS map_id FROM vendor_item v LEFT JOIN npc n ON n.id = v.npc_id "
       + "WHERE v.item_id = ? ORDER BY n.name, v.npc_id", [itemId]),
     recipesFor(all, String(itemId)),
+    recipesCritting(all, String(itemId)),
+    questGifts(all, itemId),
   ]);
   const [named, [count]] = ids.length
     ? await Promise.all([
@@ -59,6 +79,8 @@ export async function itemSources(all: All, itemId: number): Promise<ItemSources
     dropTotal: ids.length,
     dropNamed: Number(count?.n ?? 0),
     recipes,
+    crits,
+    quests,
     usedIn: Number(used[0]?.n ?? 0),
     vendors: sold.map((r) => ({ id: String(r.npc_id), name: String(r.name || r.npc_id), kind: String(r.kind), map_id: String(r.map_id ?? "") })),
   };

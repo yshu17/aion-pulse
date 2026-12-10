@@ -1,0 +1,98 @@
+"""tools/fill_legacy_gaps.py: what the Legacy base lacks, filled from its own points and from Empire's same records."""
+
+import sqlite3
+from pathlib import Path
+
+from tools.fill_legacy_gaps import area_rows, fill, nearest_label
+
+SCHEMA = (Path(__file__).resolve().parents[1] / "core" / "pulse_db" / "schema.sql").read_text(encoding="utf-8")
+
+
+def test_nearest_label_is_the_closest_name_within_reach():
+    labels = [(0.0, 0.0, "Деревня"), (500.0, 0.0, "Лес")]
+    assert nearest_label(labels, 40, 10) == "Деревня"
+    assert nearest_label(labels, 460, 0) == "Лес"
+    assert nearest_label(labels, 5000, 5000) is None
+    assert nearest_label([], 0, 0) is None
+
+
+def test_areas_group_close_points_and_take_empire_names_first_then_the_map_label():
+    points = {("1", "100"): [(0.0, 0.0), (10.0, 5.0), (20.0, 0.0), (900.0, 900.0)], ("2", "100"): [(500.0, 0.0)]}
+    labels = {"100": [(0.0, 0.0, "Деревня"), (500.0, 0.0, "Лес"), (900.0, 900.0, "Скала")]}
+    areas, regions = area_rows(points, {("1", "100"): ["Старая роща"]}, labels)
+    by_id = {a[2]: a for a in areas}
+    assert sorted(by_id) == ["1:100:1", "1:100:2", "2:100:1"]
+    first = by_id["1:100:1"]
+    assert first[:4] == ("1", "100", "1:100:1", 3) and first[6] == '["Старая роща"]'  # Empire's name for this NPC on this map
+    assert by_id["2:100:1"][6] == '["Лес"]'  # an NPC Empire does not name: the nearest label of the map
+    assert sorted(regions) == [("1", "100", "Старая роща"), ("2", "100", "Лес")]
+
+
+def _base(path: Path, rows: str) -> None:
+    db = sqlite3.connect(path)
+    db.executescript(SCHEMA)
+    db.executescript(rows)
+    db.commit()
+    db.close()
+
+
+def test_fill_takes_only_what_legacy_lacks_and_only_for_npcs_it_has(tmp_path):
+    legacy, empire = tmp_path / "legacy.db", tmp_path / "empire.db"
+    _base(legacy, """
+        INSERT INTO npc (id, name, name_key, source) VALUES ('10', 'Майер', 'майер', 'client'), ('11', 'Кабан', 'кабан', 'client');
+        INSERT INTO npc_point (npc_id, map_id, x, y, z, source) VALUES ('11', '100', 0, 0, 0, 'client'), ('11', '100', 10, 0, 0, 'client');
+        INSERT INTO item (id, name, name_key, kind) VALUES (1, 'Меч', 'меч', NULL), (2, 'Щит', 'щит', 'Щит');
+        INSERT INTO quest (id, name, name_key, giver, ender) VALUES (5, 'Носки', 'носки', NULL, NULL), (6, 'Чужое', 'чужое', '10', NULL), (7, 'Подмена', 'подмена', NULL, NULL);
+        INSERT INTO quest_guide (quest_id, giver, ender) VALUES (5, NULL, NULL);
+    """)
+    _base(empire, """
+        INSERT INTO npc (id, name, name_key, source, description) VALUES ('10', 'Майер', 'майер', 'client', 'Юная даэв'),
+          ('99', 'Нет в Legacy', 'нет', 'client', ''), ('11', 'Другой NPC', 'другой npc', 'client', 'Чужое описание');
+        INSERT INTO npc_region (npc_id, map_id, name) VALUES ('11', '100', 'Поле');
+        INSERT INTO item (id, name, name_key, kind) VALUES (1, 'Меч', 'меч', 'Меч'), (2, 'Щит', 'щит', 'Другой');
+        INSERT INTO quest (id, name, name_key, giver, ender) VALUES (5, 'Носки', 'носки', '10', '10'), (6, 'Чужое', 'чужое', '10', '99'), (7, 'Подмена', 'подмена', '11', '11');
+        INSERT INTO quest_guide (quest_id, giver, giver_name, ender, ender_name) VALUES (5, '10', 'Майер', '10', 'Майер');
+    """)
+    labels = tmp_path / "labels.tsv"
+    labels.write_text("# labels\n100\tmain\t0\t0\tДеревня\n", encoding="utf-8")
+    stats = fill(legacy, empire, labels)
+    db = sqlite3.connect(legacy)
+    # 99 is not in Legacy; 11 is another NPC there (another name): neither is taken
+    assert db.execute("SELECT giver, ender FROM quest ORDER BY id").fetchall() == [("10", "10"), ("10", None), (None, None)]
+    assert db.execute("SELECT description FROM npc WHERE id = '11'").fetchone() == (None,)
+    assert db.execute("SELECT giver, giver_name, ender, ender_name FROM quest_guide").fetchall() == [("10", "Майер", "10", "Майер")]
+    assert db.execute("SELECT kind FROM item ORDER BY id").fetchall() == [("Меч",), ("Щит",)]  # its own kind stays
+    assert db.execute("SELECT description FROM npc WHERE id = '10'").fetchone() == ("Юная даэв",)
+    # Empire's 11 is another NPC: its region is not taken, the map's label names the area
+    assert db.execute("SELECT npc_id, map_id, name FROM npc_region").fetchall() == [("11", "100", "Деревня")]
+    assert db.execute("SELECT npc_id, point_count FROM npc_area").fetchall() == [("11", 2)]
+    assert stats["quest_giver"] == 1 and stats["quest_ender"] == 1 and stats["item_kind"] == 1
+    assert fill(legacy, empire, labels)["quest_giver"] == 0  # a second run changes nothing more
+
+
+def test_fill_repairs_skill_texts_from_the_clients_and_empire(tmp_path):
+    legacy, empire = tmp_path / "legacy.db", tmp_path / "empire.db"
+    tpl = "Яд с вероятностью [%e1.Provoker.ConditionProb]%%. Атака +[%e2.StatUp.Value]."
+    _base(legacy, f"""
+        INSERT INTO skill (id, internal_name, name, name_key, description) VALUES (1, 'AS_A', 'Яд', 'яд', '{tpl}'),
+          (2, 'AS_B', 'Сила', 'сила', 'Атака +[%e1.StatUp.Value].'), (3, 'AS_C', 'Иное', 'иное', 'Атака +[%e1.StatUp.Value].');
+        INSERT INTO skill_damage (skill_id, text) VALUES (1, 'Яд с вероятностью %. Атака +5.');
+    """)
+    _base(empire, """
+        INSERT INTO skill (id, internal_name, name, name_key, description) VALUES (2, 'AS_B', 'Сила', 'сила', 'Атака +[%e1.StatUp.Value].'),
+          (3, 'AS_C', 'Иное', 'иное', 'Атака +[%e1.StatUp.Value].');
+        INSERT INTO skill_damage (skill_id, text) VALUES (2, 'Атака +32.'), (3, 'Атака +40.');
+    """)
+    labels = tmp_path / "labels.tsv"
+    labels.write_text("", encoding="utf-8")
+    legacy_fields = {1: {"effect1_reserved_cond1_prob2": "20"}, 2: {"effect1_reserved2": "32"}, 3: {"effect1_reserved2": "41"}}
+    empire_fields = {2: {"effect1_reserved2": "32"}, 3: {"effect1_reserved2": "40"}}
+    stats = fill(legacy, empire, labels, legacy_fields, empire_fields)
+    db = sqlite3.connect(legacy)
+    assert db.execute("SELECT skill_id, text FROM skill_damage ORDER BY skill_id").fetchall() == [
+        (1, "Яд с вероятностью 20%. Атака +5."),  # the hole from Legacy's own client, the site's 5 stays
+        (2, "Атака +32."),                         # the same effect in both clients: Empire's number
+    ]                                              # 3: the clients differ (41 / 40): nothing
+    assert stats["skill_text_repaired"] == 1 and stats["skill_text_added"] == 1
+    again = fill(legacy, empire, labels, legacy_fields, empire_fields)
+    assert again["skill_text_repaired"] == 0 and again["skill_text_added"] == 0

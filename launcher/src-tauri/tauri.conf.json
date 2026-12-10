@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pulse+",
-  "version": "2.4.0",
+  "version": "2.5.5",
   "identifier": "com.pulse.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -42,6 +42,22 @@
         "title": "Pulse+ предмет",
         "width": 402,
         "height": 300,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "backgroundColor": "#00000000",
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required"
+      },
+      {
+        "label": "tip",
+        "title": "Pulse+ подсказка",
+        "width": 320,
+        "height": 200,
         "visible": false,
         "decorations": false,
         "transparent": true,

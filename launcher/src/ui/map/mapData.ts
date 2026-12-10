@@ -93,6 +93,9 @@ let epoch = 0;
 const watchers = new Set<() => void>();
 export function mapsArrived(): void {
   mapsDir = null;
+  // the old pictures' memory goes back once the screens have read the new ones (they read again on the epoch below)
+  const old = [...pictures.values()];
+  setTimeout(() => old.forEach((url) => url.then((got) => { if (got?.startsWith("blob:")) URL.revokeObjectURL(got); })), 5000);
   pictures.clear();
   epoch++;
   watchers.forEach((watch) => watch());

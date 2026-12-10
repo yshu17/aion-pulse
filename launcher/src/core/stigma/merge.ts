@@ -1,12 +1,14 @@
 /**
  * The stigma calculator's two sources, in this order: the data of github.com/Persepha/Aion-classic-stigma-calculator
  * (data/stigma/classic24.json: which stigmas a class has, their levels, trees, needs, costs, MP, cast and cooldown), then
- * pulse.db, the game client's (the Russian name, the text with this server's numbers from skill_damage, the icon, the stone
+ * pulse.db, the game client's (the Russian name, the text with this server's numbers from skill_damage, else the calculator's
+ * text in Russian with its own numbers (textRu.ts), the icon, the stone
  * item and the levels the calculator does not list). A level's skill id is the client's in both, so they meet on it.
  */
 
 import type { All } from "../db/npcPoints";
 import { cleanSkillText } from "../items/statNames";
+import { stigmaTextRu } from "./textRu";
 import type { Faction, Stigma, StigmaLevel } from "./calc";
 
 export type GitStigma = Omit<Stigma, "levels"> & { levels: Omit<StigmaLevel, "icon" | "stone" | "fromDb">[] };
@@ -60,7 +62,7 @@ export function mergeStigmas(git: GitStigma[], skills: DbSkill[], stones: DbSton
       if (name && family(name) !== fam) id = own.find((st) => st.level === l.level)?.skill_id ?? id;
       const db = id === l.skill ? skill.get(id) ?? stoneOf.get(id) : stoneOf.get(id);
       const st = stoneOf.get(id);
-      return { ...l, skill: id, name: db?.name || l.name, text: dbText(db) || l.text, icon: db?.icon || "", stone: st?.item_id ?? null,
+      return { ...l, skill: id, name: db?.name || l.name, text: dbText(db) || stigmaTextRu(l.text), icon: db?.icon || "", stone: st?.item_id ?? null,
         shards: l.shards ?? st?.shards ?? null, price: st?.price ?? null };
     });
     for (const st of own) {

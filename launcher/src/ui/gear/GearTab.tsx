@@ -7,12 +7,13 @@ import classStats from "../../../../data/gear/eu20/class_stats.json";
 import passiveTable from "../../../../data/gear/eu20/passive_skills.json";
 import activeTable from "../../../../data/gear/eu20/active_skills.json";
 import scrollTable from "../../../../data/gear/eu20/scrolls.json";
-import { addSet, emptyBuild, KEY, MAX_SETS, readBuild, removeSet, withSet, writeBuild, type SavedBuild, type SavedSlot, stoneCap, subBlocked, swapWeapons, putItem } from "../../core/gear/build";
-import { buffAt, calcStats, canEnchant, canStone, stoneSlots, display, passiveSkills, scrollAt, titleLines, type ActiveSkill, type BaseRow, type Equipped, type GearItem, type GearSet,
+import { addSet, emptyBuild, fuseInto, KEY, MAX_SETS, readBuild, removeSet, withSet, writeBuild, type SavedBuild, type SavedSlot, stoneCap, subBlocked, swapWeapons, putItem } from "../../core/gear/build";
+import { buffAt, calcStats, canEnchant, canStone, stoneSlots, display, isPercentStat, isTwoHanded, passiveSkills, scrollAt, titleLines, type ActiveSkill, type BaseRow, type Equipped, type GearItem, type GearSet,
   type ScrollData, type SlotKey, type StatMap, type Stone } from "../../core/gear/engine";
 import { CLASSES, PANEL, SLOT_NAME, groupName, statName } from "../../core/gear/labels";
 import { gearChoices, gearGroups, gearItem, gearSets, gearStones, gearTitles } from "../../core/db/gear";
 import { effectLines } from "../../core/gear/tips";
+import { canFuse, fusionAdds, fusionGain } from "../../core/gear/fusion";
 import { applySet, planSet, type SetPlan } from "../../core/gear/wearSet";
 import { activeBuffs, buffKey, readBuffs, toggleBuff } from "../../core/gear/buffs";
 import { chosenConsumables, consumableLines } from "../../core/gear/consumables";
@@ -56,7 +57,10 @@ function equipped(slots: SavedBuild["sets"][number]["slots"], items: Map<number,
   const out: Partial<Record<SlotKey, Equipped>> = {};
   for (const [slot, s] of Object.entries(slots) as [SlotKey, SavedSlot][]) {
     const item = items.get(s.id);
-    if (item) out[slot] = { item, enchant: s.enchant, stones: s.stones.map((id) => (id === null ? null : stones.get(id) ?? null)) };
+    if (!item) continue;
+    const stonesOf = (ids: (number | null)[]) => ids.map((id) => (id === null ? null : stones.get(id) ?? null));
+    const lower = slot === "main" && s.fuse && isTwoHanded(item) ? items.get(s.fuse.id) : undefined;
+    out[slot] = { item, enchant: s.enchant, stones: stonesOf(s.stones), ...(lower ? { fused: { item: lower, stones: stonesOf(s.fuse!.stones) } } : {}) };
   }
   return out;
 }
@@ -69,6 +73,7 @@ export function GearTab() {
   const [sets, setSets] = useState<GearSet[]>([]);
   const [selected, setSelected] = useState<SlotKey | null>(null);
   const [picking, setPicking] = useState<SlotKey | null>(null);
+  const [fusing, setFusing] = useState(false); // the list of lower weapons for the main two-hander is open
   const [view, setView] = useState<"stats" | "amp" | "compare">("stats");
   const [titles, setTitles] = useState<Title[]>([]);
 
@@ -77,7 +82,7 @@ export function GearTab() {
   useEffect(() => { try { localStorage.setItem(KEY, writeBuild(build)); } catch { /* storage closed: the build lives for this run */ } }, [build]);
 
   // the items the build names, read once each
-  const ids = useMemo(() => [...new Set(build.sets.flatMap((s) => Object.values(s.slots).map((x) => x!.id)))], [build]);
+  const ids = useMemo(() => [...new Set(build.sets.flatMap((s) => Object.values(s.slots).flatMap((x) => (x!.fuse ? [x!.id, x!.fuse.id] : [x!.id]))))], [build]);
   useEffect(() => {
     if (!all) return;
     const missing = ids.filter((id) => !items.has(id));
@@ -184,7 +189,9 @@ export function GearTab() {
           {selected && chosen && chosenItem ? <SlotPanel slot={selected} item={chosenItem} saved={chosen} stones={stones}
             onEnchant={(n) => setSlot(selected, (x) => ({ ...x, enchant: n }))}
             onStone={(i, id) => setSlot(selected, (x) => { const st = [...x.stones]; st[i] = id; return { ...x, stones: st }; })}
-            onReplace={() => setPicking(selected)} onTakeOff={() => { takeOff(selected); setSelected(null); }} />
+            onReplace={() => setPicking(selected)} onTakeOff={() => { takeOff(selected); setSelected(null); }}
+            lower={chosen.fuse ? items.get(chosen.fuse.id) : undefined} onFuse={() => setFusing(true)} onUnfuse={() => setSlot(selected, (x) => fuseInto(x, null))}
+            onFuseStone={(i, id) => setSlot(selected, (x) => { const st = [...x.fuse!.stones]; st[i] = id; return { ...x, fuse: { ...x.fuse!, stones: st } }; })} />
             : <div className="bst-empty">Выбери слот: пустой откроет список вещей, занятый — заточку и камни.</div>}
           {sets.length > 0 && <SetsPanel sets={sets} slots={equipped(active.slots, items, stoneById)} all={all ?? null} onWear={wearSet} />}
         </section>
@@ -202,6 +209,9 @@ export function GearTab() {
 
       {picking && all && <Picker all={all} slot={picking} cls={build.cls} level={build.level} onPick={(item) => put(picking, item)} onClose={() => setPicking(null)}
         onSet={(id) => { setPicking(null); wearSet(id); }} />}
+      {fusing && all && chosenItem && selected === "main" && <Picker all={all} slot="main" cls={build.cls} level={chosenItem.level} fuseFor={chosenItem}
+        onPick={(lower) => { setItems((old) => new Map(old).set(lower.id, lower)); setSlot("main", (x) => fuseInto(x, lower)); setFusing(false); }}
+        onClose={() => setFusing(false)} onSet={() => undefined} />}
       {pending && <SetConfirm set={pending.set} plan={pending.plan} items={items} onAll={() => wear(pending.plan)} onFree={() => wear(pending.plan, true)} onClose={() => setPending(null)} />}
     </main>
   );
@@ -266,9 +276,10 @@ function StatCell({ name, s, other }: { name: string; s: StatMap; other?: StatMa
 }
 
 /** The chosen slot: the game's card of the item, its enchant and its manastones. */
-function SlotPanel({ slot, item, saved, stones, onEnchant, onStone, onReplace, onTakeOff }: {
+function SlotPanel({ slot, item, saved, stones, onEnchant, onStone, onReplace, onTakeOff, lower, onFuse, onUnfuse, onFuseStone }: {
   slot: SlotKey; item: GearItem; saved: SavedSlot; stones: Stone[]; onEnchant(n: number): void; onStone(i: number, id: number | null): void;
   onReplace(): void; onTakeOff(): void;
+  lower: GearItem | undefined; onFuse(): void; onUnfuse(): void; onFuseStone(i: number, id: number | null): void;
 }) {
   const spec = useSpec(String(item.id));
   const open = useOpenRef();
@@ -284,7 +295,11 @@ function SlotPanel({ slot, item, saved, stones, onEnchant, onStone, onReplace, o
   const stoneById = new Map(fits.map((x) => [x.id, x]));
   const chosen = Array.from({ length: slots }, (_, i) => saved.stones[i] ?? null);
   const picker = <StonePicker slots={slots} optional={optional} chosen={chosen} fits={fits} onStone={onStone} />;
-  const { adds } = slotStones(item, saved, stoneById);
+  const fusion = slot === "main" && isTwoHanded(item);
+  const fused = fusion && lower && saved.fuse ? lower : undefined;
+  const { adds: own } = slotStones(item, saved, stoneById);
+  const adds = fused ? [...own, ...fusionAdds(fused)] : own;
+  const fuseBlock = fused ? <FuseBlock lower={fused} saved={saved.fuse!} stones={stones} onStone={onFuseStone} /> : null;
   return (
     <m.div className="gear-slotpanel" key={item.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: EASE }}>
       <div className="gear-slotpanel-head">
@@ -308,10 +323,63 @@ function SlotPanel({ slot, item, saved, stones, onEnchant, onStone, onReplace, o
           <em>{!canStone(item) ? "не вставляются" : item.stones === null ? "слоты не известны" : "нет слотов"}</em></div>}
         {slots > 0 && answer && !inCard && picker}
       </div>
-      <StoneUi.Provider value={{ ui: slots > 0 && inCard ? picker : null, adds }}>
+      {fusion && <FusePlate item={item} lower={fused} onPick={onFuse} onRemove={onUnfuse} />}
+      <StoneUi.Provider value={{ ui: inCard && (slots > 0 || fuseBlock) ? <>{slots > 0 && picker}{fuseBlock}</> : null, adds, enchant: canEnchant(item) ? saved.enchant : 0 }}>
         <CardBody id={String(item.id)} answer={answer} className="in-db" fallback={{ name: item.name, icon: item.icon, grade: item.grade, level: item.level, kind: groupName(item.grp) }} />
       </StoneUi.Provider>
+      {fuseBlock && !inCard && <div className="item-card in-db gear-fuse-card">{fuseBlock}</div>}
     </m.div>
+  );
+}
+
+/** A bonus line as a card prints it: percent stats are kept in tenths («pvpattackratio 100» is «+10%»). */
+const bonusText = ([stat, value, percent]: [string, number, boolean]) => `+${isPercentStat(stat) ? value / 10 : value}${percent || isPercentStat(stat) ? "%" : ""}`;
+
+/** The plate under the enchant of a two-hander: «Совместить» while nothing is fused, then the lower weapon and what it adds. */
+function FusePlate({ item, lower, onPick, onRemove }: { item: GearItem; lower: GearItem | undefined; onPick(): void; onRemove(): void }) {
+  if (!lower) return (
+    <div className="gear-fuse">
+      <span className="gear-fuse-cell" aria-hidden="true">+</span>
+      <span className="gear-fuse-text"><small>Совмещение</small><b>Нижнее оружие не выбрано</b>
+        <em>{groupName(item.grp)} {item.level}-го уровня и ниже: +10% его атаки, все бонусы и камни</em></span>
+      <button type="button" className="btn primary" onClick={onPick}>Совместить</button>
+    </div>
+  );
+  const gain = fusionGain(lower);
+  return (
+    <div className="gear-fuse on">
+      <span className="gear-fuse-cell"><Icon name={lower.icon} size={32} /></span>
+      <span className="gear-fuse-text"><small>Совмещено с</small><b className={`g-${lower.grade}`}>{lower.name}</b>
+        <em>Атака <span className="up">+{gain.damage}</span>{gain.magicalskillboost ? <> · Сила магии <span className="up">+{gain.magicalskillboost}</span></> : null}
+          {lower.bonus.length > 0 && ` · бонусов: ${lower.bonus.length}`}</em></span>
+      <button type="button" className="btn" onClick={onPick}>Заменить</button>
+      <button type="button" className="btn" onClick={onRemove}>Убрать</button>
+    </div>
+  );
+}
+
+/** The lower weapon in the main one's card, as the game shows it: «Дополнительное оружие», its bonus lines and its manastones. */
+function FuseBlock({ lower, saved, stones, onStone, view }: {
+  lower: GearItem; saved: { stones: (number | null)[] }; stones: Stone[]; onStone?(i: number, id: number | null): void;
+  view?: boolean; // the doll's tooltip: the stones as squares, nothing to pick
+}) {
+  const spec = useSpec(String(lower.id));
+  const cap = stoneCap(spec?.spec?.blocks as { kind?: string; text?: string }[] | undefined) ?? Math.min(lower.level + 10, 70);
+  const fits = useMemo(() => stones.filter((s) => s.level <= cap), [stones, cap]);
+  const slots = stoneSlots(lower);
+  const chosen = Array.from({ length: slots }, (_, i) => saved.stones[i] ?? null);
+  return (
+    <div className="gear-fuse-block">
+      <hr className="ic-hr" />
+      <p className="gear-fuse-head">Дополнительное оружие <span className={`g-${lower.grade}`}>{lower.name}</span></p>
+      {lower.bonus.length > 0 && <dl className="ic-grid">{lower.bonus.map((line, i) => <Fragment key={i}><dt>{statName(line[0])}</dt><dd>{bonusText(line)}</dd></Fragment>)}</dl>}
+      {slots > 0 && <>
+        <hr className="ic-hr" />
+        <p className="ic-text normal">Можно усилить магическими камнями {cap}-го уровня и ниже.</p>
+        {view || !onStone ? <StoneSquares worn={chosen.map((id) => (id === null ? null : stones.find((s) => s.id === id) ?? null))} optional={lower.stonesBonus ?? 0} />
+          : <StonePicker slots={slots} optional={lower.stonesBonus ?? 0} chosen={chosen} fits={fits} onStone={onStone} />}
+      </>}
+    </div>
   );
 }
 
@@ -380,11 +448,14 @@ function SetConfirm({ set, plan, items, onAll, onFree, onClose }: {
 }
 
 /** The list of what fits a slot, with the filters of the site: type, level, grade, name. */
-function Picker({ all, slot, cls, level, onPick, onClose, onSet }: { all: All; slot: SlotKey; cls: string; level: number; onPick(item: GearItem): void; onClose(): void; onSet(setId: number): void }) {
+function Picker({ all, slot, cls, level, onPick, onClose, onSet, fuseFor }: {
+  all: All; slot: SlotKey; cls: string; level: number; onPick(item: GearItem): void; onClose(): void; onSet(setId: number): void;
+  fuseFor?: GearItem; // the list of lower weapons for this two-hander: its kind only, its level or lower, with the attack each adds
+}) {
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState("");
-  const [grp, setGrp] = useState("");
+  const [grp, setGrp] = useState(fuseFor?.grp ?? "");
   const [minLevel, setMinLevel] = useState(Math.max(1, level - 10));
   const [rows, setRows] = useState<GearItem[] | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
@@ -393,9 +464,10 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet }: { all: All; s
   useEffect(() => {
     let alive = true;
     setRows(null);
-    gearChoices(all, slot, { cls, levelMin: minLevel, levelMax: level, grade, grp, query, limit: 300 }).then((r) => alive && setRows(r));
+    gearChoices(all, slot, { cls, levelMin: minLevel, levelMax: level, grade, grp, query, limit: 300 })
+      .then((r) => alive && setRows(fuseFor ? r.filter((i) => canFuse(fuseFor, i)) : r));
     return () => { alive = false; };
-  }, [all, slot, cls, level, minLevel, grade, grp, query]);
+  }, [all, slot, cls, level, minLevel, grade, grp, query, fuseFor]);
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, [onClose]);
   const tip = useHoverTip(null);
   const summary = (i: GearItem) => {
@@ -406,10 +478,10 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet }: { all: All; s
     return i.bonus.slice(0, 2).map(([s, v, p]) => `${statName(s)} +${v}${p ? "%" : ""}`).join(", ");
   };
   return (
-    <div className="gear-modal" role="dialog" aria-label={`Выбор: ${SLOT_NAME[slot]}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="gear-modal" role="dialog" aria-label={fuseFor ? "Совместить с нижним оружием" : `Выбор: ${SLOT_NAME[slot]}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="gear-picker">
         <div className="gear-picker-head">
-          <b>{SLOT_NAME[slot]}</b>
+          <b>{fuseFor ? `Совместить: ${groupName(fuseFor.grp).toLowerCase()} до ${fuseFor.level}-го уровня` : SLOT_NAME[slot]}</b>
           <span className="spacer" />
           <button type="button" className="ic-x btn" aria-label="Закрыть" onClick={onClose}><IconClose /></button>
         </div>
@@ -418,7 +490,7 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet }: { all: All; s
             <IconSearch />
             <input className="field" autoFocus placeholder="Поиск по названию или ID…" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Поиск предмета" />
           </div>
-          {groups.length > 1 && <PickMenu id="gear-grp" label="Тип" text={grp ? groupName(grp) : "Тип"} lit={!!grp} value={grp} onPick={setGrp}
+          {!fuseFor && groups.length > 1 && <PickMenu id="gear-grp" label="Тип" text={grp ? groupName(grp) : "Тип"} lit={!!grp} value={grp} onPick={setGrp}
             options={[["Все", ""], ...groups.map((g): [string, string] => [groupName(g), g])]} />}
           <PickMenu id="gear-grade" label="Качество" text={grade ? gradeRu(grade) : "Качество"} lit={!!grade} value={grade} onPick={setGrade}
             options={[["Любое", ""], ...GRADES.map((g): [string, string] => [gradeRu(g), g])]} />
@@ -435,10 +507,10 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet }: { all: All; s
                   <span className="lvl">{i.level}</span>
                   <Icon name={i.icon} size={32} />
                   <span className={`nm g-${i.grade}`}>{i.name}</span>
-                  <span className="grp">{groupName(i.grp)}</span>
+                  {fuseFor ? <span className="grp up">Атака +{fusionGain(i).damage}</span> : <span className="grp">{groupName(i.grp)}</span>}
                   <span className="sum">{summary(i)}</span>
                 </button>
-                {i.setId !== null && <button type="button" className="gear-setchip" onClick={() => onSet(i.setId!)} title="Надеть весь комплект этой вещи"
+                {!fuseFor && i.setId !== null && <button type="button" className="gear-setchip" onClick={() => onSet(i.setId!)} title="Надеть весь комплект этой вещи"
                   aria-label={`Надеть комплект: ${i.name}`}>Комплект</button>}
               </li>
             ))}
@@ -454,9 +526,12 @@ const itemTip = (i: GearItem, kind: string): TipInfo =>
   ({ name: i.name, kind, icon: i.icon, lines: [], item: { id: String(i.id), icon: i.icon, grade: i.grade, level: i.level, kind: groupName(i.grp) } });
 
 /** A slot's tooltip: the item's card with the stones put into its squares and the numbers they and the enchant add. */
-function slotTip(item: GearItem, saved: SavedSlot, stoneById: Map<number, Stone>, kind: string): TipInfo {
+function slotTip(item: GearItem, saved: SavedSlot, stoneById: Map<number, Stone>, kind: string, lower?: GearItem): TipInfo {
   const { worn, optional, adds } = slotStones(item, saved, stoneById);
-  return { ...itemTip(item, kind), stones: { ui: worn.length ? <StoneSquares worn={worn} optional={optional} /> : null, adds } };
+  const fused = lower && saved.fuse && isTwoHanded(item) ? lower : undefined;
+  const fuse = fused ? <FuseBlock lower={fused} saved={saved.fuse!} stones={[...stoneById.values()]} view /> : null;
+  const ui = worn.length || fuse ? <>{worn.length > 0 && <StoneSquares worn={worn} optional={optional} />}{fuse}</> : null;
+  return { ...itemTip(item, kind), stones: { ui, adds: fused ? [...adds, ...fusionAdds(fused)] : adds, enchant: canEnchant(item) ? saved.enchant : 0 } };
 }
 
 /** The doll as the game's character window has it: the weapons and the wings on top, six slots down each side. */
@@ -492,7 +567,7 @@ function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, o
           const item = s && !blocked ? items.get(s.id) : undefined;
           return (
             <div key={slot} className="gear-cell-wrap" style={{ gridArea: area }}>
-              <button type="button" disabled={blocked} {...(item ? tip.bind(slotTip(item, s!, stoneById, SLOT_NAME[slot])) : {})}
+              <button type="button" disabled={blocked} {...(item ? tip.bind(slotTip(item, s!, stoneById, SLOT_NAME[slot], slot === "main" && s!.fuse ? items.get(s!.fuse.id) : undefined)) : {})}
                 title={blocked ? "Левая рука занята двуручным оружием" : item ? undefined : SLOT_NAME[slot]}
                 aria-label={item ? `${SLOT_NAME[slot]}: ${item.name}` : `${SLOT_NAME[slot]}: пусто`}
                 className={`gear-cell-slot${selected === slot ? " sel" : ""}${item ? ` filled g-${item.grade}` : ""}`} onClick={() => onSlot(slot, !!item)}>
@@ -500,6 +575,8 @@ function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, o
                 {item && s!.enchant > 0 && <em className="plus">+{s!.enchant}</em>}
                 {item && canStone(item) && s!.stones.some(Boolean) && <i className="dots">{s!.stones.map((x, i) => <b key={i} className={x ? "on" : ""} />)}</i>}
               </button>
+              {item && slot === "main" && s!.fuse && items.get(s!.fuse.id) && isTwoHanded(item) &&
+                <span className="gear-cell-fuse" title={`Совмещено: ${items.get(s!.fuse.id)!.name}`}><Icon name={items.get(s!.fuse.id)!.icon} size={22} /></span>}
               {item && <button type="button" className="gear-cell-x" aria-label={`Снять: ${item.name}`} title={`Снять: ${item.name}`} onClick={() => onTakeOff(slot)}><IconClose /></button>}
             </div>
           );

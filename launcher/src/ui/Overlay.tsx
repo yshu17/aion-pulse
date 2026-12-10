@@ -338,7 +338,7 @@ export function Overlay() {
       <AnimatePresence initial={false}>
       {toasts.map((toast) => (
         // the slot moves (Motion); the card inside keeps the overlay's own see-through look and its hover (app.css)
-        <m.div key={toast.id} className="ov-toast-slot" layout
+        <m.div key={toast.id} className="ov-toast-slot" layout="position"
           initial={{ opacity: 0, x: from, scale: 0.96 }}
           animate={{ opacity: 1, x: 0, scale: 1, transition: { ...TOAST_ENTER, delay: enterDelay.current.get(toast.id) ?? 0 } }}
           exit={{ opacity: 0, x: from * 0.6, scale: 0.98, pointerEvents: "none", transition: TOAST_EXIT }} transition={{ layout: TOAST_LAYOUT }}

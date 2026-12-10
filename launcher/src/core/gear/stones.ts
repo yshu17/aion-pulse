@@ -67,7 +67,7 @@ export function withoutStones(blocks: Block[]): Block[] {
   return out;
 }
 
-export type BonusGroup = "stone" | "enchant";
+export type BonusGroup = "stone" | "enchant" | "fusion";
 /** A number to show in a card: where it goes (labels the card may call the stat, whether a row without «+» is fine), how much, and whose it is. */
 export interface BonusAdd { group: BonusGroup; labels: string[]; any: boolean; value: number }
 
@@ -88,8 +88,8 @@ export const enchantAdds = (bonus: Record<string, number>): BonusAdd[] =>
   Object.entries(bonus).filter(([, v]) => v).map(([stat, value]) => ({ group: "enchant", labels: ENCHANT_LABELS[stat]?.labels ?? [stat], any: ENCHANT_LABELS[stat]?.any ?? false, value }));
 
 export interface BonusPlace {
-  /** `${block index}:${row index}` -> the number added to that row (the enchant's and the stones' together). */
-  deltas: Map<string, number>;
+  /** `${block index}:${row index}` -> the numbers added to that row: the enchant's and the stones' together, then the fusion's apart («(+33) (+20)» as in the game). */
+  deltas: Map<string, number[]>;
   /** The numbers the card has no row for: label, sum and whose, shown as blocks of their own. */
   extra: { group: BonusGroup; label: string; value: number }[];
   /** The block the extra rows go after: the last grid of «+» lines (or the one before the stones block), -1 when there are no extra rows. */
@@ -101,7 +101,9 @@ export interface BonusPlace {
  * when the number is the enchant's), the rest as extra rows after the last grid of «+» lines.
  */
 export function placeBonus(blocks: Block[], adds: BonusAdd[]): BonusPlace {
-  const deltas = new Map<string, number>();
+  const deltas = new Map<string, number[]>();
+  const fusion = new Map<string, number>();
+  const own = new Map<string, number>();
   const extra: BonusPlace["extra"] = [];
   const plus = (v: unknown) => String(v).trim().startsWith("+");
   for (const add of adds) {
@@ -114,11 +116,16 @@ export function placeBonus(blocks: Block[], adds: BonusAdd[]): BonusPlace {
       }
       if (found) break;
     }
-    if (found) { deltas.set(found, (deltas.get(found) ?? 0) + add.value); continue; }
+    if (found) {
+      const into = add.group === "fusion" ? fusion : own;
+      into.set(found, (into.get(found) ?? 0) + add.value);
+      continue;
+    }
     const label = add.labels[0] ?? "";
     const same = extra.find((e) => e.group === add.group && e.label === label);
     if (same) same.value += add.value; else extra.push({ group: add.group, label, value: add.value });
   }
+  for (const key of new Set([...own.keys(), ...fusion.keys()])) deltas.set(key, [own.get(key), fusion.get(key)].filter((n): n is number => !!n));
   let after = -1;
   if (extra.length) {
     blocks.forEach((b, i) => { if (b.kind === "grid" && (b.pairs as [string, string][]).some(([, v]) => plus(v))) after = i; });

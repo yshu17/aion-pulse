@@ -8,7 +8,10 @@
 import { KINDS, type SavedConsumables } from "./consumables";
 import { isTwoHanded, stoneSlots, type GearItem, type SlotKey } from "./engine";
 
-export interface SavedSlot { id: number; enchant: number; stones: (number | null)[] }
+export interface SavedSlot {
+  id: number; enchant: number; stones: (number | null)[];
+  fuse?: { id: number; stones: (number | null)[] }; // the lower weapon fused under a two-hander (core/gear/fusion.ts)
+}
 export interface SavedSet {
   title: string; slots: Partial<Record<SlotKey, SavedSlot>>;
   buffs?: (string | number)[]; // skill buffs in use: «class:id» (core/gear/buffs.ts); bare ids in builds saved before
@@ -117,4 +120,10 @@ export function putItem(slots: SavedSet["slots"], slot: SlotKey, item: GearItem,
   out[slot] = { id: item.id, enchant: 0, stones: Array(stoneSlots(item)).fill(null) };
   if (slot === "main" && isTwoHanded(item)) delete out.sub;
   return out;
+}
+
+/** The main weapon's slot with `lower` fused under it (its stone places empty), or without a fused weapon for null. */
+export function fuseInto(saved: SavedSlot, lower: GearItem | null): SavedSlot {
+  const { fuse: _old, ...rest } = saved;
+  return lower ? { ...rest, fuse: { id: lower.id, stones: Array(stoneSlots(lower)).fill(null) } } : rest;
 }

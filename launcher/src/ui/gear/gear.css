@@ -210,11 +210,12 @@ html.no-fade .gear-pick-wrap { transition: none; }
 .gear-slotpanel .item-card .ic-grid dd, .gear-slotpanel .item-card .ic-pairs dd { white-space: nowrap; }
 
 /* the tooltip of a skill, scroll or buff (HoverTip.tsx) */
-.gear-tip { position: fixed; left: 0; top: 0; z-index: 80; width: 300px; animation: gear-tip-in .14s ease-out; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-control);
+.gear-tip { position: fixed; left: 0; top: 0; z-index: 80; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border-control);
   border-radius: 12px; background: color-mix(in srgb, var(--surface) 94%, black); box-shadow: var(--pop-shadow); pointer-events: none; font-size: 12.5px; }
 .gear-tip.card { width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
 @keyframes gear-tip-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .gear-tip { animation: none; } }
+.gear-tip.on { animation: gear-tip-in 1s ease-out; } /* a smooth appearance, one second (the user's wish, 10.12) */
+@media (prefers-reduced-motion: reduce) { .gear-tip, .gear-tip.on, html.tip-mode .gear-tip { animation: none; } }
 .gear-tip header { display: flex; align-items: center; gap: 10px; }
 .gear-tip header .icon { border-radius: 7px; box-shadow: 0 0 0 1px var(--border-control); flex: none; }
 .gear-tip header b { display: block; font-size: 14px; font-weight: 600; color: #f0c75e; }
@@ -308,3 +309,29 @@ html.no-fade .gear-pick-wrap { transition: none; }
 .gear-cons-sum dt { color: var(--muted); } .gear-cons-sum dd { margin: 0; font-weight: 700; color: var(--success, #6fd26a); white-space: nowrap; }
 .gear-cons .g-common { color: var(--grade-common); } .gear-cons .g-rare { color: var(--grade-rare); } .gear-cons .g-legend { color: var(--grade-legend); }
 .gear-cons .g-unique { color: var(--grade-unique); } .gear-cons .g-epic { color: var(--grade-epic); } .gear-cons .g-mythic { color: var(--grade-mythic); }
+
+/* weapon fusion (core/gear/fusion.ts, docs/concepts/fusion/fusion.html): the plate under the enchant, the lower weapon in the card, the doll's mark */
+.gear-fuse { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 8px 10px; border: 1px dashed var(--border-control);
+  border-radius: 10px; background: var(--surface-2); }
+.gear-fuse.on { border-style: solid; border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent-subtle) 55%, var(--surface-2)); }
+.gear-fuse-cell { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 7px; background: #0f1014;
+  border: 1px dashed #3a3e4a; color: var(--muted); }
+.gear-fuse.on .gear-fuse-cell { border-style: solid; border-color: #2a2d36; }
+.gear-fuse-cell .icon { border-radius: 6px; }
+.gear-fuse-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gear-fuse-text small { color: var(--muted); font-size: 11px; }
+.gear-fuse-text b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gear-fuse-text em { font-style: normal; color: var(--muted); font-size: 11.5px; }
+.gear-fuse-text em .up { font-weight: 600; }
+.gear-fuse-head { margin: 0 0 4px; font-weight: 700; color: #e4c98f; }
+.gear-fuse-head span { margin-left: 6px; font-weight: 600; }
+.gear-fuse-card { margin-top: 10px; }
+.gear-cell-fuse { position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 6px; overflow: hidden; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); }
+.gear-cell-fuse .icon { display: block; }
+.gear-choices .grp.up { color: #6fd26a; font-weight: 600; }
+/* the tooltip in its own window (ui/TipWindow.tsx): it fills the window; a number's pop-in is already over */
+html.tip-mode .gear-tip { position: static; transform: none !important; visibility: visible !important; animation: gear-tip-in 1s ease-out; }
+html.tip-mode .gear-tip .ic-add { opacity: 1 !important; transform: none !important; }
+html.tip-mode .gear-tip.card { width: max-content; }

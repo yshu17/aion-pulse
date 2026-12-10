@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addSet, emptyBuild, putItem, readBuild, removeSet, stoneCap, subBlocked, swapWeapons, withSet, writeBuild } from "./build";
+import { addSet, emptyBuild, fuseInto, putItem, readBuild, removeSet, stoneCap, subBlocked, swapWeapons, withSet, writeBuild } from "./build";
 import type { GearItem } from "./engine";
 
 describe("a saved gear build", () => {
@@ -97,4 +97,16 @@ describe("a two-handed weapon fills both hands", () => {
   it("gives an item that takes no manastones none, whatever its card says", () => {
     expect(putItem({}, "wing", items.get(5)!, items)!.wing?.stones).toEqual([]);
   });
+
+  it("keeps a fused lower weapon with empty stone places, drops it with null, and a new main weapon comes without it", () => {
+    const lower = { id: 7, grp: "polearm", stones: 6 } as GearItem;
+    const main = { id: 1, enchant: 5, stones: [null, null] };
+    const fused = fuseInto(main, lower);
+    expect(fused).toEqual({ id: 1, enchant: 5, stones: [null, null], fuse: { id: 7, stones: [null, null, null, null, null, null] } });
+    expect(readBuild(writeBuild(withSet(emptyBuild(), 0, (s) => ({ ...s, slots: { main: fused } })))).sets[0].slots.main).toEqual(fused);
+    expect(fuseInto(fused, null)).toEqual(main);
+    const glaive = { id: 2, grp: "polearm", slot: "main", stones: 5 } as GearItem;
+    expect(putItem({ main: fused }, "main", glaive, new Map())!.main!.fuse).toBeUndefined();
+  });
 });
+

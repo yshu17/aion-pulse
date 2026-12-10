@@ -498,7 +498,8 @@ fn query_db(db: &rusqlite::Connection, sql: &str, params: &[serde_json::Value]) 
     if !reading_sql(sql) {
         return Err("EPERM: pulse.db is read only".into());
     }
-    let mut statement = db.prepare(sql).map_err(|e| e.to_string())?;
+    // the screens repeat the same few queries (a card per click): the compiled statement is kept and reused
+    let mut statement = db.prepare_cached(sql).map_err(|e| e.to_string())?;
     if !statement.readonly() {
         return Err("EPERM: pulse.db is read only".into());
     }
@@ -537,6 +538,7 @@ async fn db_query(app: AppHandle, sql: String, params: Vec<serde_json::Value>) -
             adopt_staged_db(&path);
             let db = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX)
                 .map_err(|e| e.to_string())?;
+            db.set_prepared_statement_cache_capacity(64);
             *held = Some(db);
         }
         query_db(held.as_ref().unwrap(), &sql, &params)

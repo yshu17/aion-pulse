@@ -28,7 +28,7 @@ export const StatMarks = createContext<Record<string, "up" | "dn">>({});
  * What the calculator adds to an item's card: `ui` (when there is one) takes the place of the card's empty manastone squares,
  * `adds` are the numbers the chosen stones and the enchant give; each is drawn as «(+N)» beside the number it adds to, or as an extra row.
  */
-export interface StoneCard { ui: ReactNode | null; adds: BonusAdd[] }
+export interface StoneCard { ui: ReactNode | null; adds: BonusAdd[]; enchant?: number } // enchant: the level, shown as «+N» before the name as the game does
 export const StoneUi = createContext<StoneCard | null>(null);
 const NoPlace: BonusPlace = { deltas: new Map(), extra: [], after: -1 };
 const Placed = createContext<BonusPlace>(NoPlace);
@@ -112,7 +112,7 @@ export function CardBody({ id, answer, onClose, onDrag, cardRef, style, classNam
         }}>
           {item?.icon && <Icon name={item.icon} size={56} />}
           <div className="ic-db-names">
-            <b className={`ic-name g-${spec.title_grade ?? grade}`}>{name}<SideBadge kind="item" id={id} /></b>
+            <b className={`ic-name g-${spec.title_grade ?? grade}`}>{stoneCard?.enchant ? <span className="ic-enchant">+{stoneCard.enchant}</span> : null}{name}<SideBadge kind="item" id={id} /></b>
             {spec.subtitle && <span>{spec.subtitle}</span>}
           </div>
           {onClose && <button className="ic-x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>}
@@ -134,7 +134,7 @@ export function CardBody({ id, answer, onClose, onDrag, cardRef, style, classNam
         </div>
       </> : <>
         <div className="ic-title" onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest("button")) drag(e); }}>
-          <b className={`ic-name g-${grade}`}>{name}<SideBadge kind="item" id={id} /></b>
+          <b className={`ic-name g-${grade}`}>{stoneCard?.enchant ? <span className="ic-enchant">+{stoneCard.enchant}</span> : null}{name}<SideBadge kind="item" id={id} /></b>
           {onClose && <button className="ic-x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>}
         </div>
         <div className="ic-top">
@@ -218,8 +218,8 @@ function SpecBlock({ block, index }: { block: Block; index: number }) {
   const marks = useContext(StatMarks);
   const place = useContext(Placed);
   const stoneUi = useContext(StoneUi);
-  const add = (row: number) => { const n = place.deltas.get(`${index}:${row}`); return n ? <m.i key={n} className="ic-add" initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-    transition={{ type: "spring", stiffness: 600, damping: 20 }}>(+{n})</m.i> : null; };
+  const add = (row: number) => (place.deltas.get(`${index}:${row}`) ?? []).map((n, i) => <m.i key={`${i}:${n}`} className="ic-add" initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+    transition={{ type: "spring", stiffness: 600, damping: 20 }}>(+{n})</m.i>);
   const mark = (label: string) => (marks[label] ? `mark-${marks[label]}` : undefined);
   switch (block.kind) {
     case "hr":

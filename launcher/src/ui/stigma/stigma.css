@@ -95,9 +95,10 @@
 .stg-levels button.on { color: var(--text); font-weight: 600; }
 .stg-levels button.far { opacity: .5; }
 .stg-levels button:disabled { cursor: not-allowed; }
-.stg-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 16px; margin: 0; }
+/* a pair keeps on its line («Применение · мгновенно»): narrow card, one column; a long value wraps instead of leaving the card */
+.stg-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 4px 16px; margin: 0; }
 .stg-dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-.stg-dl dt { color: var(--muted); } .stg-dl dd { margin: 0; text-align: right; white-space: nowrap; }
+.stg-dl dt { flex: none; color: var(--muted); } .stg-dl dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
 .stg-text { margin: 0; line-height: 1.55; }
 .stg .dbt-dmg { color: #ffae65; font-weight: 600; white-space: nowrap; }
 .stg-info { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }

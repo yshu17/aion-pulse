@@ -44,21 +44,26 @@ describe("where the extra numbers go in a card", () => {
 
   it("puts a stone's number beside the first «+» row of its label, not beside the item's own number", () => {
     const place = placeBonus(blocks, stoneAdds([["critical", 31], ["maxhp", 40]]));
-    expect([...place.deltas.entries()]).toEqual([["1:0", 31], ["1:2", 40]]);
+    expect([...place.deltas.entries()]).toEqual([["1:0", [31]], ["1:2", [40]]]);
     expect(place.extra).toEqual([]);
     expect(place.after).toBe(-1);
   });
 
   it("puts the enchant's attack beside the item's own attack and its defence or HP beside theirs", () => {
     const place = placeBonus(blocks, enchantAdds({ damage: 60, magicalskillboost: 300, maxhp: 56 }));
-    expect([...place.deltas.entries()]).toEqual([["0:0", 60], ["0:2", 300], ["1:2", 56]]);
+    expect([...place.deltas.entries()]).toEqual([["0:0", [60]], ["0:2", [300]], ["1:2", [56]]]);
   });
 
   it("adds the enchant's and the stones' numbers of one row together, and keeps what has no row as extra rows of its group", () => {
     const place = placeBonus(blocks, [...stoneAdds([["phyattack", 4], ["magicalskillboost", 22]]), ...enchantAdds({ physicaldefend: 90, maxhp: 30 })]);
-    expect([...place.deltas.entries()]).toEqual([["1:1", 4], ["1:2", 30]]);
+    expect([...place.deltas.entries()]).toEqual([["1:1", [4]], ["1:2", [30]]]);
     expect(place.extra).toEqual([{ group: "stone", label: "Сила магии", value: 22 }, { group: "enchant", label: "Физ. защита", value: 90 }]);
     expect(place.after).toBe(1);
+  });
+
+  it("keeps the fusion's attack apart from the enchant's, as the game shows «(+33) (+20)»", () => {
+    const place = placeBonus(blocks, [...enchantAdds({ damage: 33 }), { group: "fusion", labels: ["Атака"], any: true, value: 20 }]);
+    expect([...place.deltas.entries()]).toEqual([["0:0", [33, 20]]]);
   });
 
   it("falls back to the place before the stones block when the card has no «+» grid", () => {

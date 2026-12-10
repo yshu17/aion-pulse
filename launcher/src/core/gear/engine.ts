@@ -19,7 +19,10 @@ export interface GearItem {
 }
 export interface Stone { id: number; name: string; icon: string; grade: string; level: number; stat: string; value: number }
 export interface GearSet { id: number; name: string; items: number[]; bonuses: { need: number; stats: Line[] }[] }
-export interface Equipped { item: GearItem; enchant: number; stones: (Stone | null)[] }
+export interface Equipped {
+  item: GearItem; enchant: number; stones: (Stone | null)[];
+  fused?: { item: GearItem; stones: (Stone | null)[] }; // the lower weapon under a two-hander (core/gear/fusion.ts)
+}
 export type SlotKey = "main" | "sub" | "head" | "torso" | "pants" | "shoulder" | "glove" | "shoes" | "earring1" | "earring2"
   | "ring1" | "ring2" | "necklace" | "belt" | "wing";
 
@@ -123,6 +126,9 @@ export function baseStats(cls: string, row: BaseRow, level: number): Record<stri
 }
 
 const avgDamage = (w: GearItem) => ((w.basic.mindamage ?? 0) + (w.basic.maxdamage ?? 0)) / 2;
+/** A tenth of the fused lower weapon's mean attack, rounded down (core/gear/fusion.ts fusionGain; kept here to avoid an import cycle). */
+const fusedDamage = (w: Equipped) => (w.fused ? Math.floor(((w.fused.item.basic.mindamage ?? 0) + (w.fused.item.basic.maxdamage ?? 0)) / 20) : 0);
+const fusedBoost = (w: Equipped) => (w.fused?.item.basic.magicalskillboost !== undefined ? Math.floor(w.fused.item.basic.magicalskillboost / 10) : 0);
 
 /** The second weapon's share (aiongear's Mp): 0.825 + 0.025 × the dual-wield mastery's grade (+1 for the assassin). */
 export function dualFactor(cls: string, skills: Skill[]): number {
@@ -135,7 +141,7 @@ export function dualFactor(cls: string, skills: Skill[]): number {
 /** A weapon's attack from power (knowledge for a book or an orb), with its enchant. */
 function weaponDamage(w: Equipped, power: number, knowledge: number): number {
   const enchant = enchantBonus(w.item.grp, w.enchant).damage ?? 0;
-  return (avgDamage(w.item) + enchant) * ((MAGIC_HAND.has(w.item.grp) ? knowledge : power) / 100);
+  return (avgDamage(w.item) + fusedDamage(w) + enchant) * ((MAGIC_HAND.has(w.item.grp) ? knowledge : power) / 100);
 }
 
 /** The weapon mastery's share of the weapon's attack (aiongear's Ev). */
@@ -146,7 +152,7 @@ function masteryDamage(w: Equipped | undefined, skills: Skill[]): number {
   let pct = 0;
   for (const s of skills) for (const e of s.effects) if (e.type === "wpn_mastery" && e.weapon === weapon) pct = e.value?.value ?? 0;
   const enchant = enchantBonus(w.item.grp, w.enchant).damage ?? 0;
-  return (avgDamage(w.item) + enchant) * (pct / 100);
+  return (avgDamage(w.item) + fusedDamage(w) + enchant) * (pct / 100);
 }
 
 /** A scroll in use: its effects count `times` its grade (aiongear's Pv: the bonus × the scroll's level). */
@@ -200,7 +206,7 @@ export function calcStats(input: CalcInput): StatMap {
       att.r_hitaccuracy += main.item.basic.hitaccuracy ?? 0;
       att.r_critical += crit; // the site adds an orb's or a book's crit here too
       att.magicalhitaccuracy += main.item.basic.magicalaccuracy ?? 0;
-      const boost = (main.item.basic.magicalskillboost ?? 0) + (main.enchant > 0 ? enchantBonus(main.item.grp, main.enchant).magicalskillboost ?? 0 : 0);
+      const boost = (main.item.basic.magicalskillboost ?? 0) + (main.enchant > 0 ? enchantBonus(main.item.grp, main.enchant).magicalskillboost ?? 0 : 0) + fusedBoost(main);
       if (main.item.basic.magicalskillboost !== undefined) att.magicalskillboost = boost;
       for (const [k, v] of Object.entries(main.item.basic)) {
         if (!["mindamage", "maxdamage", "hitaccuracy", "magicalaccuracy", "critical", "attackdelay", "magicalskillboost"].includes(k)) att[k] = v;
@@ -232,6 +238,15 @@ export function calcStats(input: CalcInput): StatMap {
         armourPct += e.item.grp.endsWith("_torso") ? 5 : 2;
       }
       for (const stone of canStone(e.item) ? e.stones : []) if (stone && !ignored(stone.stat, main?.item)) for (const k of expand(stone.stat)) add(b, k, stone.value);
+    }
+    // the lower weapon fused under the main one: every bonus line and stone in full, its PvP attack added to the hands' one
+    if (main?.fused) {
+      for (const [stat, value] of main.fused.item.bonus) {
+        if (ignored(stat, main.item)) continue;
+        const names = stat === "pvpattackratio" ? ["pvpattackratio", ...expand(stat)] : expand(stat);
+        for (const k of names) add(b, k, value);
+      }
+      for (const stone of main.fused.stones) if (stone && !ignored(stone.stat, main.item)) for (const k of expand(stone.stat)) add(b, k, stone.value);
     }
     // the hands: the better attack speed and casting speed, PvP attack
     let delay = 0, cast = 0, pvp = 0;

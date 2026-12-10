@@ -66,6 +66,27 @@ describe("the database card's sources", () => {
     expect(sword.dropTotal).toBe(0);
   });
 
+  it("name the recipes whose critical result is an item, and the quests that give it (task 41)", async () => {
+    const all = sample();
+    await all("INSERT INTO item (id, name, name_key) VALUES (7, 'Сияющий меч', 'сияющий меч')");
+    await all("UPDATE recipe SET combo = '[7]', race = 'pc_dark' WHERE id = 10");
+    await all("INSERT INTO quest (id, name, name_key, min_level, race, rewards) VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)", [
+      30, "Старый долг", "старый долг", 20, "pc_light", JSON.stringify([{ type: "item", group: "reward_item1_1", item: "7", amount: 3 }]),
+      31, "Выбор героя", "выбор героя", 25, "pc_dark", JSON.stringify([{ type: "item", group: "fighter_selectable_item@fighter_selectable_reward", item: "7", amount: 1 },
+        { type: "item", group: "knight_selectable_item@knight_selectable_reward", item: 7, amount: 1 }]),
+      32, "Чужое", "чужое", 10, "", JSON.stringify([{ type: "item", group: "reward_item1_1", item: 77, amount: 1 }]),
+    ]);
+    const shiny = await itemSources(all, 7);
+    expect(shiny.crits.map((r) => [r.id, r.name, r.race])).toEqual([["10", "Меч", "pc_dark"]]);
+    expect(shiny.quests).toEqual([
+      { id: "30", name: "Старый долг", level: 20, race: "pc_light", choice: false, amount: 3 },
+      { id: "31", name: "Выбор героя", level: 25, race: "pc_dark", choice: true, amount: 1 },
+    ]);
+    const bar = await itemSources(all, 2);
+    expect(bar.crits).toEqual([]);
+    expect(bar.quests).toEqual([]);
+  });
+
   it("show the first 8 NPCs that drop an item, and all of them when asked (task 29), technical records left out", async () => {
     const all = sample();
     const names = ["Альфа", "Бета", "Гамма", "Дельта", "Эпсилон", "Зета", "Эта", "Тета", "Йота", "Каппа"];

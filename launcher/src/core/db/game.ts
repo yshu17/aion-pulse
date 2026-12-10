@@ -99,6 +99,12 @@ export async function recipesFor(all: All, itemId: string): Promise<Recipe[]> {
   return recipes(all, await all("SELECT * FROM recipe WHERE product = ? ORDER BY level, id", [Number(itemId)]));
 }
 
+/** The recipes whose critical result (the «combo» product of a master craft) is the item. */
+export async function recipesCritting(all: All, itemId: string): Promise<Recipe[]> {
+  return recipes(all, await all("SELECT * FROM recipe WHERE combo LIKE ? AND id IN (SELECT r.id FROM recipe r, json_each(r.combo) j WHERE r.combo LIKE ? AND j.value = ?) ORDER BY level, id",
+    [`%${Number(itemId)}%`, `%${Number(itemId)}%`, Number(itemId)]));
+}
+
 export async function recipesUsing(all: All, itemId: string): Promise<Recipe[]> {
   return recipes(all, await all(
     "SELECT * FROM recipe WHERE id IN (SELECT recipe_id FROM recipe_part WHERE item_id = ?) ORDER BY level, id", [Number(itemId)]));

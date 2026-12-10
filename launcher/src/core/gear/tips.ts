@@ -45,3 +45,15 @@ export function tipPlace(cursor: [number, number], size: [number, number], view:
   };
   return { x: along(cursor[0], size[0], view[0]), y: along(cursor[1], size[1], view[1]) };
 }
+
+/** A monitor's work area, physical pixels of the screen. */
+export interface ScreenArea { x: number; y: number; width: number; height: number }
+
+/**
+ * tipPlace on the screen: the tooltip has a window of its own (ui/tipLink.ts), so it is kept inside the monitor's work
+ * area, not inside the program's window. Everything is in physical pixels; the gap and the margin grow with `scale`.
+ */
+export function screenTipPlace(cursor: [number, number], size: [number, number], area: ScreenArea, scale: number): { x: number; y: number } {
+  const at = tipPlace([cursor[0] - area.x, cursor[1] - area.y], size, [area.width, area.height], Math.round(14 * scale), Math.round(8 * scale));
+  return { x: at.x + area.x, y: at.y + area.y };
+}

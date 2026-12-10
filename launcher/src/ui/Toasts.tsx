@@ -40,7 +40,7 @@ export function Toasts({ toasts, onAccept, onRetry, onSnooze, onDismiss }: Props
     <div className="toasts" role="region" aria-label="Уведомления" aria-live="polite">
       <AnimatePresence initial={false}>
       {toasts.map((toast) => (
-        <m.div key={toast.note.id} className={`toast motion ${toast.note.kind}`} layout
+        <m.div key={toast.note.id} className={`toast motion ${toast.note.kind}`} layout="position"
           initial={{ opacity: 0, x: TOAST_FROM, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1, transition: TOAST_ENTER }}
           exit={{ opacity: 0, x: TOAST_FROM * 0.6, scale: 0.98, transition: TOAST_EXIT }} transition={{ layout: TOAST_LAYOUT }}>
           {toast.icon && <Icon name={toast.icon} size={40} />}
