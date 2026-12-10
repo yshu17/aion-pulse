@@ -24,6 +24,7 @@ import { serverInfo } from "../core/settings/server";
 import { currentServer } from "./serverChoice";
 import { TopTabs } from "./TopTabs";
 import { UpdateNotice } from "./UpdateNotice";
+import { WhatsNew } from "./WhatsNew";
 import { MapsButton } from "./MapsButton";
 import { FirstRun, NoDb, useDbPresence } from "./FirstRun";
 import { needsDb } from "../core/firstRun/firstRun";
@@ -341,6 +342,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
       </div>
       <AnimatePresence>{card && tab === "Чат" && <ItemCard key="item-card" card={card} onClose={closeCard} />}</AnimatePresence>
       {!overlay && <UpdateNotice />}
+      {!overlay && <WhatsNew />}
       {firstRun && <FirstRun onClose={() => setFirstRun(false)} save={(server) => boot.saveNow({ server })} />}
       <AnimatePresence>{settings && <SettingsPanel key="settings" boot={boot} onClose={() => setSettings(false)} onTrySound={watch.playSound} />}</AnimatePresence>
       {boot.platform === null && !overlay && !focused && <Toasts toasts={watch.toasts} remaining={watch.remaining} onAccept={watch.acceptToast} onRetry={watch.retryToast}
