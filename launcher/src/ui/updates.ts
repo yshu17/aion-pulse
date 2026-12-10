@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 
 import { REPO, offer, type Offer } from "../core/update/plus";
-import { installOrder, isPostponed, pending, pendingKey, type Part, type Pending } from "../core/update/hub";
+import { checksWanted, installOrder, isPostponed, pending, pendingKey, type Part, type Pending } from "../core/update/hub";
 import { releaseApi } from "../core/update/updater";
 import { platform } from "./platform";
 
@@ -55,9 +55,9 @@ async function checkDb() {
   } catch { /* no answer: the database is as it is */ }
 }
 
-/** Starts the checks once (the program only; the plain browser has nothing to update). */
+/** Starts the checks once (the users' program only: the plain browser and the local build have nothing to update). */
 export function startUpdates() {
-  if (started || !platform) return;
+  if (started || !platform || !checksWanted(import.meta.env.VITE_PULSE_BUILT ?? "")) return;
   started = true;
   setTimeout(checkApp, APP_FIRST_MS);
   setInterval(checkApp, APP_EVERY_MS);

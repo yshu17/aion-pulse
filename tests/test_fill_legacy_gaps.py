@@ -3,7 +3,7 @@
 import sqlite3
 from pathlib import Path
 
-from tools.fill_legacy_gaps import area_rows, fill, nearest_label
+from tools.fill_legacy_gaps import area_rows, fill, gear_card, nearest_label
 
 SCHEMA = (Path(__file__).resolve().parents[1] / "core" / "pulse_db" / "schema.sql").read_text(encoding="utf-8")
 
@@ -127,3 +127,39 @@ def test_fill_gives_gear_its_stone_slots_from_empire_first_then_from_the_grade(t
     assert got[3] == (3, 1)
     assert got[4] == (None, None)  # jewellery takes no manastones
     assert stats["gear_stones_empire"] == 1 and stats["gear_stones_rule"] == 2
+
+
+SPEAR = [{"kind": "pairs", "rows": [["Тип", "Копье"]]},
+         {"kind": "warning", "text": "Можно использовать с 50-го уровня."},
+         {"kind": "hr"},
+         {"kind": "grid", "pairs": [["Атака", "251-467"]], "dim": False},
+         {"kind": "hr"},
+         {"kind": "grid", "pairs": [["Физ. атака", "+36"]], "dim": False}]
+
+
+def test_gear_card_gets_empire_s_frame_from_the_legacy_data():
+    gear = {"level": 50, "basic": {"hitcount": 4}, "stones": 5, "stones_bonus": 0, "enchant": 1}
+    blocks = gear_card(SPEAR, gear, "normal")
+    assert blocks[0] == {"kind": "pairs", "rows": [["Ранг", "[Обычный]"], ["Тип", "Копье"]]}
+    assert blocks[3] == {"kind": "text", "text": "Очень медленное оружие, кол-во ударов: 4", "style": "normal"}
+    assert blocks[4]["pairs"] == [["Атака", "251-467"]]
+    assert blocks[-5:] == [
+        {"kind": "hr"},
+        {"kind": "grid", "pairs": [["Усиление", "0/15"]], "dim": False},
+        {"kind": "hr"},
+        {"kind": "text", "text": "Можно усилить магическими камнями 60-го уровня и ниже.", "style": "normal"},
+        {"kind": "stones", "count": 5, "bonus": 0},
+    ]
+    assert gear_card(blocks, gear, "normal") == blocks  # a second run adds nothing
+
+
+def test_gear_card_stone_level_rank_and_what_it_leaves_out():
+    sword = [{"kind": "pairs", "rows": [["Тип", "Меч"]]}, {"kind": "hr"}, {"kind": "grid", "pairs": [], "dim": False}]
+    blocks = gear_card(sword, {"level": 55, "basic": {"hitcount": 2}, "stones": 3, "stones_bonus": 1, "enchant": 1}, "abyss")
+    assert blocks[0]["rows"][0] == ["Ранг", "[Бездна]"]
+    assert {"kind": "text", "text": "Обычное оружие, кол-во ударов: 2", "style": "normal"} in blocks
+    assert blocks[-2]["text"] == "Можно усилить магическими камнями 70-го уровня и ниже."
+    assert blocks[-1] == {"kind": "stones", "count": 3, "bonus": 1}
+    ring = [{"kind": "pairs", "rows": [["Тип", "Кольцо"]]}, {"kind": "hr"}, {"kind": "grid", "pairs": [], "dim": False}]
+    plain = gear_card(ring, {"level": 30, "basic": {}, "stones": None, "stones_bonus": None, "enchant": 0}, None)
+    assert plain == ring  # no rank known, no hits, no stones: nothing to add

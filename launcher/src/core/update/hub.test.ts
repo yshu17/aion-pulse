@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { allLabel, announceText, installOrder, isPostponed, pending, pendingKey } from "./hub";
+import { allLabel, announceText, checksWanted, installOrder, isPostponed, pending, pendingKey } from "./hub";
 
 const app = { tag: "v2.3.2" };
 const db = { built: "2026-11-24T01:00:00", size: 17_000_000 };
@@ -31,5 +31,12 @@ describe("the update hub", () => {
     expect(allLabel(pending(app, db)!)).toBe("Обновить всё");
     expect(allLabel(pending(app, null)!)).toBe("Обновить программу");
     expect(allLabel(pending(null, db)!)).toBe("Обновить данные");
+  });
+});
+
+describe("checksWanted", () => {
+  it("lets the users' build look for updates and keeps the developer's local build out of it", () => {
+    expect(checksWanted("")).toBe(true);
+    expect(checksWanted("Сборка: 10.12.2026 14:12 · ПК")).toBe(false);
   });
 });

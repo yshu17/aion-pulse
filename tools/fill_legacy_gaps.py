@@ -24,10 +24,15 @@ What it writes into the Legacy base (Empire's data/pulse.db is only read):
     read_skill_fields(path) -> {skill id: {client field: value}} of a client_skills.xml
     stone_slots(grade, optional) -> (manastone slots, of them optional) or None
     read_slot_bonus(catalog) -> {item id: the client's option_slot_bonus}
+    gear_card(blocks, gear, item_type) -> the card's blocks in Empire's frame
+    read_item_types(catalog) -> {item id: the client's item_type}
 
 - gear_item.stones / stones_bonus (the calculator's manastone slots; the Legacy site's cards give none): Empire's card of the
   same item of the same grade, else the grade's count plus the client's optional slots (option_slot_bonus). On Empire's cards
   the rule holds for 92 % of the items up to level 50; the rest are items with 6 slots whatever their grade.
+- item.spec of gear (the item card): the Legacy site's cards lack blocks Empire's show, so they get Empire's frame from the
+  Legacy data: the rank (client item_type), the weapon's speed (hit count), «Усиление 0/15» and the manastone slots
+  (gear_item.stones) with their level limit (Empire: item level 45-54 -> 60, 55-64 -> 70).
 """
 from __future__ import annotations
 
@@ -42,6 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 from build_bestiary_data import components, hull  # noqa: E402
+from core.pulse_db.build import pack_spec, unpack_spec  # noqa: E402
 from core.pulse_db.skill_text import legacy_text  # noqa: E402
 
 LABEL_REACH = 600.0  # game units: a label farther away does not name an area
@@ -151,8 +157,74 @@ def gear_stones(db: sqlite3.Connection, slot_bonus: dict[int, int]) -> tuple[int
     return len(copied), len(ruled)
 
 
+RANKS = {"normal": "Обычный", "abyss": "Бездна", "draconic": "Драконий", "devanion": "Даэванион"}
+SPEEDS = {1: "Быстрое", 2: "Обычное", 3: "Медленное", 4: "Очень медленное"}
+ENCHANT_MAX = 15  # every Empire card with manastones says «Усиление 0/15»
+
+
+def gear_card(blocks: list[dict], gear: dict, item_type: str | None) -> list[dict]:
+    """A Legacy card in Empire's frame: rank, the weapon's speed, enchanting and manastones, from the Legacy data.
+
+    gear: {"level", "basic" (dict), "stones", "stones_bonus", "enchant"} of gear_item; item_type: the client's item_type.
+    What the card already has stays; a second run adds nothing.
+    """
+    out = [dict(b) for b in blocks]
+    texts = [b.get("text", "") for b in out if b["kind"] == "text"]
+    rank = RANKS.get(str(item_type or ""))
+    if rank:
+        pairs = next((b for b in out if b["kind"] == "pairs"), None)
+        if pairs is None:
+            out.insert(0, {"kind": "pairs", "rows": [["Ранг", f"[{rank}]"]]})
+        elif not any(row[0] == "Ранг" for row in pairs["rows"]):
+            pairs["rows"] = [["Ранг", f"[{rank}]"], *pairs["rows"]]
+    speed = SPEEDS.get(int((gear.get("basic") or {}).get("hitcount") or 0))
+    if speed and not any("кол-во ударов" in t for t in texts):
+        first = next((i for i, b in enumerate(out) if b["kind"] == "hr"), None)
+        if first is not None and first + 1 < len(out) and out[first + 1]["kind"] == "grid":
+            out.insert(first + 1, {"kind": "text", "text": f"{speed} оружие, кол-во ударов: {int(gear['basic']['hitcount'])}",
+                                   "style": "normal"})
+    if gear.get("stones") and not any(b["kind"] == "stones" for b in out):
+        if gear.get("enchant"):
+            out += [{"kind": "hr"}, {"kind": "grid", "pairs": [["Усиление", f"0/{ENCHANT_MAX}"]], "dim": False}]
+        top = (int(gear.get("level") or 1) + 5) // 10 * 10 + 10  # Empire: 45-54 -> 60, 55-64 -> 70
+        out += [{"kind": "hr"},
+                {"kind": "text", "text": f"Можно усилить магическими камнями {top}-го уровня и ниже.", "style": "normal"},
+                {"kind": "stones", "count": int(gear["stones"]), "bonus": int(gear.get("stones_bonus") or 0)}]
+    return out
+
+
+def read_item_types(catalog: Path) -> dict[int, str]:
+    db = sqlite3.connect(f"file:{catalog.as_posix()}?mode=ro", uri=True)
+    try:
+        return {int(i): str(json.loads(f).get("item_type") or "")
+                for i, f in db.execute("SELECT id, fields_json FROM entries WHERE section = 'items'")}
+    finally:
+        db.close()
+
+
+def gear_cards(db: sqlite3.Connection, item_types: dict[int, str]) -> int:
+    """Puts every Legacy gear card with a description into Empire's frame (gear_card); returns the cards changed."""
+    row = db.execute("SELECT value FROM main.meta WHERE key = 'spec_dict'").fetchone()
+    if not row:
+        return 0
+    dictionary = bytes(row[0])
+    changed = []
+    query = ("SELECT g.id, g.level, g.basic, g.stones, g.stones_bonus, g.enchant, i.spec FROM main.gear_item g "
+             "JOIN main.item i ON i.id = g.id WHERE i.spec IS NOT NULL")
+    for item_id, level, basic, stones, bonus, enchant, blob in db.execute(query).fetchall():
+        spec = unpack_spec(blob, dictionary)
+        gear = {"level": level, "basic": json.loads(basic or "{}"), "stones": stones, "stones_bonus": bonus, "enchant": enchant}
+        blocks = gear_card(spec.get("blocks", []), gear, item_types.get(item_id))
+        if blocks != spec.get("blocks"):
+            spec["blocks"] = blocks
+            changed.append((pack_spec(json.dumps(spec, ensure_ascii=False, separators=(",", ":")), dictionary), item_id))
+    db.executemany("UPDATE main.item SET spec = ? WHERE id = ?", changed)
+    return len(changed)
+
+
 def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int, dict] | None = None,
-         empire_skills: dict[int, dict] | None = None, slot_bonus: dict[int, int] | None = None) -> dict[str, int]:
+         empire_skills: dict[int, dict] | None = None, slot_bonus: dict[int, int] | None = None,
+         item_types: dict[int, str] | None = None) -> dict[str, int]:
     db = sqlite3.connect(legacy)
     db.execute("ATTACH ? AS e", (str(empire),))
     stats: dict[str, int] = {}
@@ -193,6 +265,8 @@ def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int,
         stats["skill_text_repaired"], stats["skill_text_added"] = skill_texts(db, legacy_skills, empire_skills)
     if slot_bonus is not None:
         stats["gear_stones_empire"], stats["gear_stones_rule"] = gear_stones(db, slot_bonus)
+    if item_types is not None:
+        stats["gear_cards"] = gear_cards(db, item_types)
     db.commit()
     db.execute("DETACH e")
     db.close()
@@ -205,6 +279,7 @@ if __name__ == "__main__":
     skills = (read_skill_fields(legacy_xml), read_skill_fields(empire_xml)) if legacy_xml.is_file() and empire_xml.is_file() else (None, None)
     catalog = clients / "legacy_catalog/catalog.sqlite"
     bonus = read_slot_bonus(catalog) if catalog.is_file() else None
+    types = read_item_types(catalog) if catalog.is_file() else None
     print(json.dumps(fill(ROOT / "data" / "pulse_legacy.db", ROOT / "data" / "pulse.db", ROOT / "data" / "maps" / "labels.tsv", *skills,
-                          slot_bonus=bonus),
+                          slot_bonus=bonus, item_types=types),
                      ensure_ascii=False))
