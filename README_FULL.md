@@ -256,7 +256,7 @@
 
 | Ключ | По умолчанию | Смысл |
 |------|--------------|-------|
-| `game_dir` | `C:\aMain\Games\AION Imperia\Aion Empire` | Папка игры |
+| `game_dir` | `C:\Games\Aion` | Папка игры |
 | `chat_log` | `""` | полный путь к логу, если он не в `game_dir\classic\Chat.log` |
 | `keywords` | `[]` | Ключевые слова |
 | `watch_items` | `[]` | номера отмеченных предметов |

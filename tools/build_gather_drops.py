@@ -2,12 +2,13 @@
 
 {"empire": {node id: [[item id, percent], ...]}, "legacy": {...}}. A node's materials (material1..8) share 100 % by
 their normal_rate (of 10 000 000). The extra materials of a special tool are left out. The game folders are only read.
-Dev tool. Usage: python tools/build_gather_drops.py
+Dev tool. Usage: python tools/build_gather_drops.py (clients: PULSE_EMPIRE_CLIENT / PULSE_LEGACY_CLIENT, see empire_client)
 """
 from __future__ import annotations
 
 import csv
 import json
+import os
 import sqlite3
 import sys
 import xml.etree.ElementTree as ET
@@ -19,7 +20,17 @@ sys.path.insert(0, str(ROOT / "client_extract" / "legacy_tools"))
 from aion_binxml import decode, is_binary_xml  # noqa: E402
 import sync_client_gathering as s  # noqa: E402
 
-CLIENTS = {"empire": Path(r"C:/aMain/Games/AION Imperia/Aion Empire/classic"), "legacy": Path(r"C:/Games/Aion Legacy")}
+def empire_client() -> Path:
+    """The Empire client: PULSE_EMPIRE_CLIENT, else game_dir of the untracked config.json here + classic."""
+    if os.environ.get("PULSE_EMPIRE_CLIENT"):
+        return Path(os.environ["PULSE_EMPIRE_CLIENT"])
+    try:
+        return Path(json.loads((ROOT / "config.json").read_text(encoding="utf-8"))["game_dir"]) / "classic"
+    except (OSError, ValueError, KeyError):
+        return Path(r"C:/Games/Aion/classic")
+
+
+CLIENTS = {"empire": empire_client(), "legacy": Path(os.environ.get("PULSE_LEGACY_CLIENT", r"C:/Games/Aion Legacy"))}
 
 
 def item_ids(server: str) -> dict[str, int]:

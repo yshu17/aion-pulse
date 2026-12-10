@@ -9,7 +9,7 @@
  * «60.0» is accepted here and rejected by Python. Pulse itself never writes such a value.
  */
 
-export const DEFAULT_GAME_DIR = "C:\\aMain\\Games\\AION Imperia\\Aion Empire";
+export const DEFAULT_GAME_DIR = "C:\\Games\\Aion";
 
 /** Field -> default, in the order of the Python dataclass (config.json keeps this order). */
 export const DEFAULTS = {

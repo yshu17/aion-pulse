@@ -6,6 +6,7 @@ import type { Config } from "../core/settings/config";
 import { currentPart, matches } from "../core/settings/ribbon";
 import { IconCheck, IconClose } from "./icons";
 import { UpdateRows } from "./UpdateNotice";
+import { NewsButton } from "./WhatsNew";
 import { DataSection } from "./DataSection";
 import { PartIcon } from "./settingsIcons";
 import type { Boot } from "./useBoot";
@@ -202,6 +203,7 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setQuery(""); } }} />
             <kbd>Ctrl F</kbd>
           </label>
+          <NewsButton />
           <button className="ph-close" aria-label="Закрыть настройки" onClick={onClose}><IconClose /></button>
         </header>
         <div className="pb">

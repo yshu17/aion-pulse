@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
 
-DEFAULT_GAME_DIR = r"C:\aMain\Games\AION Imperia\Aion Empire"
+DEFAULT_GAME_DIR = r"C:\Games\Aion"
 
 
 # ui:40: the always-on-top popup is temporarily off. The setting stays in config.json and shows as disabled in the UI.

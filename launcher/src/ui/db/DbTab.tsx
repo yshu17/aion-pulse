@@ -56,6 +56,12 @@ const QUEST_KIND: Record<string, string> = { mission: "Кампания", quest:
 /** A quest's line under its name: its kind and region («Кампания · Фоэта»). */
 const questLine = (category: string) => { const { kind, zone } = questKind(category); return [QUEST_KIND[kind] ?? kind, zone].filter(Boolean).join(" · "); };
 
+/** A cut name («Сияющий меч темного д…») shows its whole self on hover; a name that fits has no hint. */
+const fullName = (e: React.MouseEvent<HTMLElement>) => {
+  const el = e.currentTarget;
+  el.title = el.scrollWidth > el.clientWidth ? el.textContent ?? "" : "";
+};
+
 /** A name that opens what it names: an item, a quest or a title in its section, an NPC in «NPC», a zone on the map. */
 function RefLink({ kind, id, name, className = "" }: CardRef & { className?: string }) {
   const open = useOpenRef();
@@ -249,7 +255,7 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
                   <button type="button" className="dbt-row-main" data-row={row.id} aria-current={selected?.id === row.id || undefined} onClick={() => setSelected(row)}>
                     {row.icon.startsWith("quest:") ? <QuestIcon mark={markOf(row.icon)} size={ROW_ICON} /> : row.icon ? <Icon name={row.icon} size={ROW_ICON} /> : <span className="icon blank dbt-noicon" />}
                     <span className="dbt-row-text">
-                      <b className={`side-name${row.grade ? ` g-${row.grade}` : ""}`}><span>{row.name || `ID ${row.id}`}</span>{section !== "pets" && <SideBadge kind={items ? "item" : ENTITY[section] as "quest"} id={row.id} />}</b>
+                      <b className={`side-name${row.grade ? ` g-${row.grade}` : ""}`}><span onMouseEnter={fullName}>{row.name || `ID ${row.id}`}</span>{section !== "pets" && <SideBadge kind={items ? "item" : ENTITY[section] as "quest"} id={row.id} />}</b>
                       <span>{[row.level !== null ? `${section === "recipes" ? "Навык" : "Ур."} ${row.level}` : "", section === "quests" ? questLine(row.kind) : PROFESSION[row.kind] ?? row.kind].filter(Boolean).join(" · ") || `ID ${row.id}`}</span>
                     </span>
                   </button>

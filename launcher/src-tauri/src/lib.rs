@@ -1147,7 +1147,7 @@ mod tests {
         assert!(!inside(dir, &dir.join("..").join("escape.json")));
         assert!(!inside(dir, Path::new(r"C:\Users\x\AppData\Roaming\com.pulse.launcher\..\escape.json")));
         assert!(!inside(dir, &dir.join("sub").join("config.json")));
-        assert!(!inside(dir, Path::new(r"C:\aMain\Games\AION Imperia\Aion Empire\test.txt")));
+        assert!(!inside(dir, Path::new(r"C:\Games\Aion\test.txt")));
         assert!(!inside(dir, dir));
     }
 
