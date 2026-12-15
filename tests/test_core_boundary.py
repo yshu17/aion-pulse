@@ -12,16 +12,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_GROUPS = {
-    "chat": ["tailer", "parser", "matcher", "series", "alerts", "categories", "session", "segments", "status"],
-    "notify": ["notify_center", "alert_bridge", "notify_settings", "notices"],
-    "schedule": ["reminders", "schedule_view", "schedule_custom", "schedule_update", "schedule_template", "timing", "reminder_flow"],
-    "bestiary": ["bestiary_labels", "bestiary_classify", "bestiary_store", "search_worker", "card"],
-    "map": ["poi", "zones"],
-    "items": ["specs", "recipes", "catalog", "browser"],
-    "settings": ["config"],
-    "update": ["updater", "selfupdate"],
-    "telegram": ["tgbatch"],
+CORE_GROUPS = {  # the data builders only: the running program is TypeScript (launcher/src/core)
+    "schedule": ["reminders", "schedule_custom", "schedule_template"],
+    "bestiary": ["bestiary_labels", "bestiary_classify", "bestiary_store"],
+    "map": ["zones"],
+    "items": ["specs", "catalog"],
     "game_data": ["tables", "layout", "sections", "build", "store"],
     "pulse_db": ["build", "catalog", "quest_steps", "aidb_quests", "aidb_skills", "aiondb_legacy", "gear", "pack", "client_spec", "gear_spec", "skill_text"],
 }
@@ -68,7 +63,3 @@ def test_core_works_copied_alone(tmp_path):
     code += "".join(f"importlib.import_module({name!r})\n" for name in modules)
     result = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    run_main = "import runpy, sys\nsys.path.insert(0, '.')\nrunpy.run_module('core', run_name='__main__')\n"
-    answer = subprocess.run([sys.executable, "-I", "-c", run_main], cwd=tmp_path, capture_output=True, text=True,
-                            encoding="utf-8", input='{"id": 1, "method": "core.version"}\n')
-    assert answer.returncode == 0 and '"version"' in answer.stdout, answer.stderr  # the JSON entry point runs alone

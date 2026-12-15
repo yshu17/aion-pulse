@@ -1,4 +1,4 @@
-// Step 9 of the port: the self-update checks replay the Python golden results (tools/golden_update.py).
+// Step 9 of the port: the self-update checks replay the Python golden results (fixed answers in tests/golden, the Python core is gone).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

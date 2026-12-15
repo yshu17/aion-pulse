@@ -602,6 +602,7 @@ def build(sources: Sources, out: Path) -> dict:
         ("schema", str(SCHEMA_VERSION)), ("spec_dict", dictionary), ("title", "client" if client["title"] else "not built"),
         ("stage", "5: npc + points, the bestiary's cards, every item, quests, recipes, vendors, the client's catalog sections, skill damage (aidb)")])
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    db.execute("ANALYZE")  # the row counts for the query planner: with two indexes on a table it picks the narrower one
     db.commit()
     db.execute("VACUUM")
     db.close()

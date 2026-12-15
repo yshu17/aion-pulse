@@ -25,15 +25,27 @@ function tone(volume: number): Promise<void> {
   });
 }
 
-async function wavUrl(files: Platform, path: string): Promise<string | null> {
-  try {
-    const size = await files.fileSize(path);
-    if (size <= 0 || size > 20 * 1024 * 1024) return null;
-    const bytes = await files.readRange(path, 0, size);
-    return URL.createObjectURL(new Blob([bytes.slice()], { type: "audio/wav" }));
-  } catch {
-    return null;
+// one blob per file for the whole run: a new player (another volume, the other sound) reuses it instead of reading
+// the file again and leaving the old blob (up to 20 MB) in memory
+const wavs = new Map<string, Promise<string | null>>();
+
+function wavUrl(files: Platform, path: string): Promise<string | null> {
+  let url = wavs.get(path);
+  if (!url) {
+    url = (async () => {
+      try {
+        const size = await files.fileSize(path);
+        if (size <= 0 || size > 20 * 1024 * 1024) return null;
+        const bytes = await files.readRange(path, 0, size);
+        return URL.createObjectURL(new Blob([bytes.slice()], { type: "audio/wav" }));
+      } catch {
+        wavs.delete(path); // a file that appears later is read then
+        return null;
+      }
+    })();
+    wavs.set(path, url);
   }
+  return url;
 }
 
 /** A player for the settings: play() is cheap, the file is read once; it resolves when the sound is over. */

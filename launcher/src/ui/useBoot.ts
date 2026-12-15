@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Config, chatLogPath, readConfig, serializeConfig } from "../core/settings/config";
 import { serverOf } from "../core/settings/server";
@@ -22,7 +22,7 @@ export interface Boot {
   ownFile(name: string): string;
 }
 
-const SAVE_DELAY_MS = 400;
+export const SAVE_DELAY_MS = 400;
 
 /** Loads config.json once; keeps it in memory and writes it back when a setting changes. */
 export function useBoot(): Boot {
@@ -85,7 +85,9 @@ export function useBoot(): Boot {
   }, []);
 
   const ownFile = useCallback((name: string) => (path.current ? path.current.replace(/config\.json$/, name) : ""), []);
-  return { ready, platform, config, notice, chatLog: chatLogPath(config), save, saveNow, ownFile };
+  // one object while nothing changes: the screens that take `boot` are not drawn again by the chat's every-second tick
+  return useMemo(() => ({ ready, platform, config, notice, chatLog: chatLogPath(config), save, saveNow, ownFile }),
+    [ready, config, notice, save, saveNow, ownFile]);
 }
 
 /** The plain browser shows a demo: some keywords and three Rudra items, matches wait for «Принять». */

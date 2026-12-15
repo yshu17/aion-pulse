@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { allWanted, packRows, selectedSize, summaryText, type PackId, type PackRow, type PackState } from "../core/update/dataPacks";
 import { IconCheck } from "./icons";
-import { mapsArrived } from "./map/mapData";
+import { mapsArrived } from "./map/mapPictures";
 import { platform } from "./platform";
 
 const BADGE: Record<PackState, string> = { ok: "установлено", newer: "есть новее", missing: "не скачано", unknown: "нет ответа", fixed: "в папке программы" };

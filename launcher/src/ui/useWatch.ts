@@ -9,6 +9,7 @@ import { FeedRow, historyMinutes, makeRows, pruneRows } from "./chatRows";
 import { Game, GAME_CHECK_SEC, gameStep } from "./gameWatch";
 import { AsyncLogFeed } from "./logFeed";
 import { makeSound } from "./sound";
+import { sameCounts, trim } from "./counts";
 import type { Boot } from "./useBoot";
 import { chatOn } from "../core/settings/server";
 import { currentServer } from "./serverChoice";
@@ -76,6 +77,7 @@ export const TOAST_SHOWN_SEC = 14;
 const DEMO_STEP_MS = 3500;
 const MAX_ROWS = 800; // the chat feed keeps the newest rows
 
+
 /** The watching session of the screen: the real core (session, alerts, notifications) on Chat.log or demo lines. */
 export function useWatch(boot: Boot): Watch {
   const demo = boot.platform === null;
@@ -127,7 +129,10 @@ export function useWatch(boot: Boot): Watch {
   const setSource = useCallback((next: Source) => // a new value only when it changes: polls come every 0.5 s
     setSourceValue((old) => (old.kind === next.kind && old.text === next.text ? old : next)), []);
   const showToasts = useCallback((list: Toast[]) => { openToasts.current = list; setToasts(list); }, []);
-  const sync = useCallback(() => setCounters(session.counters), [session]);
+  const sync = useCallback(() => {
+    const next = session.counters;
+    setCounters((old) => (old.every((n, i) => n === next[i]) ? old : next));
+  }, [session]);
 
   // settings changed in the panel reach the running session at once
   useEffect(() => { session.setKeywords(cfg.keywords); }, [session, cfg.keywords]);
@@ -150,7 +155,8 @@ export function useWatch(boot: Boot): Watch {
       tallyLoaded.current = true;
     });
   }, [boot.platform, boot.ownFile]);
-  const total: [number, number, number] = [tally.found + counters[0], tally.reacted + counters[1], tally.missed + counters[2]];
+  const total = useMemo<[number, number, number]>(() => [tally.found + counters[0], tally.reacted + counters[1], tally.missed + counters[2]],
+    [tally, counters]); // one array while nothing changes: the overlay is sent the state only on a change
   useEffect(() => { // written a moment after a change
     const files = boot.platform;
     const path = boot.ownFile(COUNTERS_FILE);
@@ -168,6 +174,9 @@ export function useWatch(boot: Boot): Watch {
     setState((old) => ({ ...old, ...Object.fromEntries(ids.map((id) => [id, how])) }));
     sync();
   }, [bridge, sync, session]);
+
+  // one function for the whole run: the feed's memoized matches are not drawn again for a new one
+  const accept = useCallback((alertId: number) => finish(session.accept(alertId), "accepted"), [finish, session]);
 
   const watchNames = useCallback((ids: Set<string>) => {
     const names: Record<string, string> = {};
@@ -285,9 +294,12 @@ export function useWatch(boot: Boot): Watch {
     const timer = setInterval(() => {
       const t = now();
       finish(session.expire(t), "missed");
-      setRemaining(session.remaining(t));
+      const left = session.remaining(t);
+      setRemaining((old) => (sameCounts(old, left) ? old : left)); // nothing waits: no new object, no repaint of the screens
       center.tick();
       const alive = openToasts.current.filter((toast) => center.isActive(toast.note) && t - (shownAt.current.get(toast.note.id) ?? t) < TOAST_SHOWN_SEC);
+      for (const toast of openToasts.current) if (!alive.includes(toast)) shownAt.current.delete(toast.note.id);
+      trim(icons.current, 200);
       const out = [...alive];
       // one new toast a second: they come in one after another, not all at once
       let next = out.length < maxToasts.current ? center.popNext() : null;
@@ -313,7 +325,7 @@ export function useWatch(boot: Boot): Watch {
       watchNames(ids);
       boot.save({ watch_items: watchItems.filter((item) => ids.has(item.id)).map((item) => item.id) });
     },
-    accept: (alertId) => finish(session.accept(alertId), "accepted"),
+    accept,
     acceptToast: (toast) => {
       finish(bridge.toastAccepted(toast.note).flatMap((id) => session.accept(id)), "accepted");
       center.acknowledge(toast.note.id);

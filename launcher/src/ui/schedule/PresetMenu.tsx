@@ -69,7 +69,8 @@ export function PresetMenu({ schedule }: { schedule: Schedule }) {
           <ul role="listbox" aria-label="Наборы">
             {presets.map((p, i) => (
               <li key={i} role="option" aria-selected={i === active} className={i === active ? "on" : ""}
-                onClick={() => { if (editing !== i) schedule.selectPreset(i); }}>
+                tabIndex={editing === i ? -1 : 0} onClick={() => { if (editing !== i) schedule.selectPreset(i); }}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); schedule.selectPreset(i); } }}>
                 <span className="mark">{i === active && <IconCheck />}</span>
                 {editing === i
                   ? <input ref={input} defaultValue={p.title} maxLength={24} aria-label="Название набора" onClick={(e) => e.stopPropagation()}

@@ -42,7 +42,7 @@ export function ConsumablesBox({ saved, all, onChange }: { saved: SavedConsumabl
           const x = chosen.find((c) => c.kind === kind);
           return (
             <li key={kind} className={`${x ? "filled" : ""}${open === kind ? " open" : ""}`}>
-              {x ? <span {...tip.bind(cardTip(x, label))} tabIndex={0}><Icon name={x.icon} size={36} /></span> : <span className="icon blank" />}
+              {x ? <span {...tip.bind(cardTip(x, label))} tabIndex={0}><Icon name={x.icon} size={36} /></span> : <span className="icon blank" style={{ width: 36, height: 36 }} />}
               <div>
                 {x ? <><b className={`g-${x.grade}`}>{x.name}</b><small>{[effectText(x), timeText(x.minutes), unknownText(x)].filter(Boolean).join(" · ")}</small></>
                   : <><b className="none">{label}: не выбрано</b></>}

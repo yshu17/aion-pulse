@@ -1,6 +1,6 @@
 /* «Калькуляторы → Стигмы»: the bar, the slots, the class's stigmas and trees, the card. Normal stigmas wear the game's gold,
    advanced ones its blue; a picked square is lit in the accent. */
-.stg { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 22px;
+.stg { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 14px;
   --stg-gold: #c9a45c; --stg-blue: #5fa8ff; }
 .stg-bar { flex-wrap: wrap; }
 .stg-level { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }

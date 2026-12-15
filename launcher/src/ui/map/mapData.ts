@@ -1,13 +1,9 @@
-// The map's data for the screen: zones (data/maps/maps.json + labels.tsv), points (poi.json), their icons (the game's
-// own map and radar sprites, as Pulse draws them) and the zone pictures. The pictures (44 MB) are read from data/maps
-// next to the program, not built into it; the plain browser (the dev page) takes them from the dev server.
-import { useSyncExternalStore } from "react";
-
+// The map's data for the screen: zones (mapZones.ts), points (poi.json), their icons (the game's own map and radar sprites,
+// as Pulse draws them), gathering nodes and the zone pictures (mapPictures.ts). Imported only by the map's tabs (lazy):
+// the chat at the start takes the light mapZones.ts and mapPictures.ts directly.
 import gatheringJson from "../../../../data/maps/gathering.json?raw";
 import gatheringLegacyJson from "../../../../data/maps/gathering_legacy.json?raw";
 import gatherDropsJson from "../../../../data/maps/gather_drops.json?raw";
-import labelsText from "../../../../data/maps/labels.tsv?raw";
-import mapsJson from "../../../../data/maps/maps.json?raw";
 import poiJson from "../../../../data/maps/poi.json?raw";
 import transitionsJson from "../../../../data/maps/transitions.json?raw";
 import { Gathering, type NodeDrops } from "../../core/map/gathering";
@@ -15,18 +11,14 @@ import { PoiStore } from "../../core/map/poi";
 import { spawnIndex } from "../../core/db/npcPoints";
 import { Spawns } from "../../core/map/spawns";
 import { pulseDb } from "../db/pulseDb";
-import { parseZones, toImage, Zone } from "../../core/map/zones";
-import { mapNames } from "../data";
 import { platform } from "../platform";
-import { zoneShown } from "../../core/settings/server";
 import { currentServer } from "../serverChoice";
+import { mapsFolder } from "./mapPictures";
+import { transforms, zones } from "./mapZones";
 
-// the zones of this window's server (Legacy has no Sarpan or Tiamaranta)
-export const zones: Record<string, Zone> = Object.fromEntries(Object.entries(parseZones(mapsJson, labelsText, mapNames, () => true))
-  .filter(([id]) => zoneShown(currentServer, id)));
-/** Game coordinates to the pixels of each zone's picture. */
-export const transforms: Record<string, (gx: number, gy: number) => [number, number]> =
-  Object.fromEntries(Object.entries(zones).map(([id, zone]) => [id, (gx: number, gy: number) => toImage(zone, gx, gy)]));
+export { transforms, zones } from "./mapZones";
+export { mapsArrived, pictureUrl, useMapsEpoch } from "./mapPictures";
+
 export const poi: PoiStore = PoiStore.load(poiJson).projected(transforms);
 
 const icons = import.meta.glob("../../../../data/maps/icons/*.png", { query: "?url", import: "default", eager: true }) as Record<string, string>;
@@ -72,59 +64,8 @@ export function loadSpawns(): Promise<Spawns> {
       const load = devSpawns["../../../../data/maps/spawns.json"];
       return Spawns.parse(load ? await (await fetch(await load())).text() : null);
     }
-    mapsDir ??= platform.mapsDir().catch(() => null);
-    const dir = await mapsDir;
+    const dir = await mapsFolder();
     return Spawns.parse(dir ? await platform.readText(`${dir}\\spawns.json`) : null);
   })().catch(() => Spawns.parse(null));
   return spawns;
-}
-
-// the dev page only: the pictures come from the dev server (this list is dropped from the program's build)
-const devPictures = import.meta.env.DEV
-  ? import.meta.glob(["../../../../data/maps/client/*.jpg", "../../../../data/maps/world/*.{png,jpg}", "../../../../data/maps/world/site/*.png"], { query: "?url", import: "default" }) as Record<string, () => Promise<string>>
-  : {};
-
-const pictures = new Map<string, Promise<string | null>>();
-let mapsDir: Promise<string | null> | null = null;
-
-// The map pack comes after the start on a new install or when a map changes (ui/MapsButton.tsx): once it is in place,
-// the screens that showed no picture read again. `useMapsEpoch` changes then; their effects list it.
-let epoch = 0;
-const watchers = new Set<() => void>();
-export function mapsArrived(): void {
-  mapsDir = null;
-  // the old pictures' memory goes back once the screens have read the new ones (they read again on the epoch below)
-  const old = [...pictures.values()];
-  setTimeout(() => old.forEach((url) => url.then((got) => { if (got?.startsWith("blob:")) URL.revokeObjectURL(got); })), 5000);
-  pictures.clear();
-  epoch++;
-  watchers.forEach((watch) => watch());
-}
-export function useMapsEpoch(): number {
-  return useSyncExternalStore((watch) => { watchers.add(watch); return () => { watchers.delete(watch); }; }, () => epoch);
-}
-
-async function readPicture(file: string): Promise<string | null> {
-  if (platform === null) {
-    const load = devPictures[`../../../../data/maps/${file}`];
-    return load ? await load() : null;
-  }
-  mapsDir ??= platform.mapsDir().catch(() => null);
-  const dir = await mapsDir;
-  if (!dir) return null;
-  const path = `${dir}\\${file.replace(/\//g, "\\")}`;
-  const size = await platform.fileSize(path);
-  const bytes = await platform.readRange(path, 0, size);
-  return URL.createObjectURL(new Blob([bytes.slice()], { type: file.endsWith(".png") ? "image/png" : "image/jpeg" }));
-}
-
-/** The URL of a map picture (read once): a zone's («client/df1.jpg») or the world map's («world/region_dark.jpg»); null when it is not there. */
-export function pictureUrl(file: string): Promise<string | null> {
-  let url = pictures.get(file);
-  if (!url) {
-    url = readPicture(file).catch(() => null);
-    pictures.set(file, url);
-    url.then((got) => { if (got === null) pictures.delete(file); }); // missing now: try again next time
-  }
-  return url;
 }

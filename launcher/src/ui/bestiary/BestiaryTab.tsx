@@ -21,6 +21,7 @@ import { useOpenMap, useOpenRef } from "../map/placeLink";
 import { bestiaryIcon, openBestiary, type BestiaryClient } from "./bestiaryDb";
 import { PickMenu } from "./PickMenu";
 import "./bestiary.css";
+import { RowsSkeleton } from "../Skeleton";
 import { SideBadge } from "../SideBadge";
 import { Icon } from "../Icon";
 import { QuestIcon } from "../db/QuestIcon";
@@ -104,12 +105,18 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
       if (answer) startTransition(() => setRows((list) => [...list, ...answer[0]]));
     });
   };
+  const [failed, setFailed] = useState(false); // the card did not open: said, with a retry, instead of an endless placeholder
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    setFailed(false);
     if (!client || !selected) { setDetail(null); return; }
     let alive = true;
-    client.detail(selected).then((got) => { if (alive) startTransition(() => setDetail(got)); }).catch(() => {});
+    // the card before stays until the new one comes; a failure (or no such NPC) takes it away and says so
+    const fail = () => { if (alive) { setDetail(null); setFailed(true); } };
+    client.detail(selected).then((got) => { if (!alive) return; if (got) startTransition(() => setDetail(got)); else fail(); })
+      .catch((error) => { console.warn("NPC card", error); fail(); });
     return () => { alive = false; };
-  }, [client, selected]);
+  }, [client, selected, attempt]);
   const loading = client === undefined || (client !== null && searching);
   const rankLabel = rank ? RANK_CHIPS.find(([, value]) => value === rank)?.[0] ?? "" : "";
   const levelOn = level !== LEVELS[0];
@@ -157,6 +164,7 @@ function Bestiary({ client, target }: { client: BestiaryClient | null | undefine
         </section>
         <section className="bst-detail" aria-label="Карточка NPC">
           {detail && client ? <Card key={String(detail.id)} client={client} detail={detail} ask={target && target.id === String(detail.id) ? target : null} />
+            : failed ? <div className="bst-empty">Не удалось открыть карточку. <button className="link accent" onClick={() => setAttempt((n) => n + 1)}>Повторить</button></div>
             : loading || (selected && client) ? <CardSkeleton /> : <div className="bst-empty">Выбери NPC в списке.</div>}
         </section>
       </div>
@@ -183,17 +191,6 @@ const Rows = memo(function Rows({ rows, selected, onSelect }: { rows: Row[]; sel
     </ul>
   );
 });
-
-/** The list while the base opens or the first search runs: grey rows in the list's own shape. */
-function RowsSkeleton() {
-  return (
-    <ul className="bst-rows" aria-busy="true" aria-label="Загружаю список">
-      {Array.from({ length: 10 }, (_, i) => (
-        <li key={i} className="bst-row skel"><span className="bst-skel circle" /><span className="bst-row-text"><span className="bst-skel line" /><span className="bst-skel line short" /></span></li>
-      ))}
-    </ul>
-  );
-}
 
 /** The card while its data comes: the hero, the four tiles and the facts as grey blocks. */
 function CardSkeleton() {
@@ -403,7 +400,7 @@ function Quests({ quests }: { quests: NpcQuest[] }) {
             {x.rewards.length > 0 && <span className="bst-rws" aria-label="Награда">
               {x.rewards.slice(0, 4).map((r, i) => (
                 <span key={i} className={`bst-rw bst-rw-${r.kind}`} title={`${r.name}: ${r.amount.toLocaleString("ru-RU")}`}>
-                  {r.icon ? <Icon name={r.icon} size={32} /> : <span className="icon blank" />}
+                  {r.icon ? <Icon name={r.icon} size={32} /> : <span className="icon blank" style={{ width: 32, height: 32 }} />}
                   <i><CountUp value={r.amount} format={shortAmount} /></i>
                 </span>))}
             </span>}

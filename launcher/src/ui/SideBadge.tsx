@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { loadSides, sideLabel, zoneSide, type Side, type SideKind, type Sides } from "../core/db/side";
 import { pulseDb } from "./db/pulseDb";
-import { zones } from "./map/mapData";
+import { zones } from "./map/mapZones";
 import "./sideBadge.css";
 
 export interface SidePrefs { vendors: boolean; map: boolean; full: boolean }

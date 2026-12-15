@@ -1,26 +1,7 @@
 import json
 
-from core.chat.categories import category, is_notice
-from core.chat.parser import parse_any_line
-from core.map.zones import FILTER_GROUPS, QUEST_TYPES, SHOWN_TYPES, Place, Zone, load_labels, load_zones
-
-
-def _line(rest):
-    return parse_any_line(f"2026.10.20 12:00:00 : {rest}")
-
-
-def test_chat_categories_by_channel_whisper_and_name_colour():
-    assert category(_line("[3.Поиск группы] [charname:A;1 1 1]: ищу")) == "Поиск группы"
-    assert category(_line("[1.Общий] [charname:A;1 1 1]: привет")) == "Общий"
-    assert category(_line("[charname:A;0.6275 1.0000 0.6275] шепчет: привет")) == "Личное"
-    assert category(_line("[charname:A;0.0196 0.7843 0.8431]: в группу")) == "Группа"
-    assert category(_line("[2.Торговля] [charname:A;1 1 1]: wts")) is None
-
-
-def test_notices_are_system_lines_without_combat():
-    assert is_notice(_line("Вы получили 100 кинар.")) is True
-    assert is_notice(_line("[charname:A;1 1 1]: Вы получили 100 кинар.")) is False  # a player line
-    assert is_notice(_line("Бешеный ветер I: Скор. движ. цели Mockoco увеличивается.")) is False
+from core.map.zones import FILTER_GROUPS, QUEST_TYPES, SHOWN_TYPES, Place, Zone, enclosing_spawn_circle, load_labels, load_zones
+from core.text import metres_text, plural, split_keywords
 
 
 def test_zone_loader_gives_coordinates_labels_and_sides(tmp_path):
@@ -43,3 +24,12 @@ def test_filter_groups_cover_the_shown_point_types():
     grouped = {t for _title, types in FILTER_GROUPS.values() for t in types}
     assert grouped == set(SHOWN_TYPES) | set(QUEST_TYPES)  # quest givers have their own menu entry
     assert Place("1", 2.0, 3.0, "Место").note == ""
+
+
+def test_text_helpers_and_spawn_circle():
+    assert plural(21, "слово", "слова", "слов") == "21 слово" and plural(12, "a", "b", "c") == "12 c"
+    assert split_keywords(" хил,  ММК ,,") == ["хил", "ММК"]
+    assert metres_text(384.4) == "384 м" and metres_text(1600) == "1.6 км"
+    assert enclosing_spawn_circle([]) is None
+    cx, cy, r = enclosing_spawn_circle([[(0, 0), (100, 0)]])
+    assert (cx, cy) == (50, 0) and r == 62

@@ -9,7 +9,7 @@ import { UpdateRows } from "./UpdateNotice";
 import { NewsButton } from "./WhatsNew";
 import { DataSection } from "./DataSection";
 import { PartIcon } from "./settingsIcons";
-import type { Boot } from "./useBoot";
+import { SAVE_DELAY_MS, type Boot } from "./useBoot";
 import { ServerDbs } from "./FirstRun";
 import { MAX_TOASTS_LIMIT } from "./useWatch";
 
@@ -122,7 +122,11 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
     const files = boot.platform;
     if (!files) return;
     setLogState("checking");
-    files.fileSize(boot.chatLog).then(() => setLogState("found"), () => setLogState("missing"));
+    // asked after the settings are written: the program reads a log of another name only once config.json names it
+    let alive = true;
+    const timer = setTimeout(() => files.fileSize(boot.chatLog)
+      .then(() => alive && setLogState("found"), () => alive && setLogState("missing")), SAVE_DELAY_MS + 100);
+    return () => { alive = false; clearTimeout(timer); };
   }, [boot.platform, boot.chatLog]);
 
   // The parent re-renders every second (alert countdowns) and passes a new onClose each time: the panel must take

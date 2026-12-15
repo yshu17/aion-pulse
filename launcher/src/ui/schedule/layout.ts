@@ -1,5 +1,5 @@
 // Geometry and grouping of the schedule screen: pure functions (tested), no React.
-import { DAY, DAYS, MINUTE, ScheduleEvent, startsAt, weekStart } from "../../core/schedule/reminders";
+import { DAY, MINUTE, ScheduleEvent, startsAt, weekStart } from "../../core/schedule/reminders";
 import { endOf } from "../../core/schedule/timing";
 
 export const HOUR_PX = 28; // the least height of one shown hour
@@ -239,8 +239,6 @@ export function ribbonLanes(items: Occurrence[]): number[] {
     return lane;
   });
 }
-
-export const dayIndex = (day: string) => DAYS.indexOf(day);
 
 /** Minutes between two naive times as «1 ч 47 мин», «3 дн», for the countdown. */
 export function countdown(ms: number): string {

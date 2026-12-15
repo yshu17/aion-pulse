@@ -1,7 +1,8 @@
 //! File access for the launcher's TypeScript core.
 //!
 //! The core never touches a path: it gets text and bytes. These commands are the whole bridge:
-//! - reading is allowed anywhere (the game's Chat.log lives in the game folder) and is read-only;
+//! - reading is read-only and allowed only for the program's own files (config folder, maps, bestiary, an old Pulse's
+//!   config.json), the game's Chat.log (or the log chosen in the settings) and .wav alert sounds (see `may_read`);
 //! - writing is allowed only inside the launcher's own config folder (config.json and its backups), so the game
 //!   folder and game files can never be changed through the launcher.
 //!
@@ -97,8 +98,8 @@ fn process_names() -> Option<Vec<(String, u32)>> {
 
 /// Is the game running? None when the process list is unavailable (the caller then must not stop anything).
 #[tauri::command]
-fn game_running() -> Option<bool> {
-    process_names().map(|names| has_game(&names))
+async fn game_running() -> Option<bool> {
+    off_main(|| Ok(process_names().map(|names| has_game(&names)))).await.ok().flatten()
 }
 
 /// Where an old Pulse may keep its settings: config.json in the launcher's folder and in up to five folders above
@@ -116,17 +117,87 @@ fn pulse_config_candidates() -> Vec<String> {
         .collect()
 }
 
-/// The whole text of a file (UTF-8, a BOM dropped), or None when there is no such file.
-#[tauri::command]
-fn read_text(path: String) -> Result<Option<String>, String> {
-    match fs::read(&path) {
-        Ok(bytes) => {
-            let text = String::from_utf8_lossy(&bytes);
-            Ok(Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()))
-        }
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(io_error(&path, e)),
+/// File work off the main thread: a synchronous command runs on the window's thread and freezes the screens while the
+/// disk answers (the chat log is read several times a second).
+async fn off_main<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
+}
+
+/// A plain path on a local disk: a drive letter, the root, then names only. No «..» or «.», no «:» in a name (an NTFS
+/// stream), no \\server share or \\?\ path (a share would send the user's Windows login to that server).
+fn plain_local(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    let mut parts = path.components();
+    let disk = matches!(parts.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)));
+    disk && matches!(parts.next(), Some(Component::RootDir))
+        && parts.all(|c| matches!(c, Component::Normal(name) if !name.to_string_lossy().contains(':')))
+}
+
+/// The names of a path in lower case, for comparing Windows paths.
+fn lowered(path: &Path) -> Vec<String> {
+    path.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect()
+}
+
+/// Is `path` inside `dir` (at any depth)? Letter case does not count, as on Windows.
+fn under(dir: &Path, path: &Path) -> bool {
+    let (dir, path) = (lowered(dir), lowered(path));
+    path.len() > dir.len() && path.starts_with(&dir)
+}
+
+/// A file the watching needs wherever the user keeps it: the game's Chat.log and the .wav alert sounds.
+fn needed_name(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    name == "chat.log" || (name.len() > 4 && name.ends_with(".wav"))
+}
+
+/// The files config.json points at: the chat log of the settings (it may have another name) and the two sounds.
+fn configured_files(app: &AppHandle) -> Vec<PathBuf> {
+    let Ok(dir) = config_dir(app) else { return Vec::new() };
+    let Ok(bytes) = fs::read(dir.join("config.json")) else { return Vec::new() };
+    let Ok(config) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return Vec::new() };
+    ["chat_log", "sound_path", "notify_sound_path"].iter()
+        .filter_map(|key| config.get(*key)?.as_str().filter(|s| !s.is_empty()).map(PathBuf::from))
+        .collect()
+}
+
+/// May the screens read this file? Only the program's own files (config folder, maps, bestiary), an old Pulse's
+/// config.json (`pulse_config_candidates`), the chat log and the alert sounds; nothing else on the computer.
+fn may_read(app: &AppHandle, path: &str) -> bool {
+    let path = Path::new(path);
+    if !plain_local(path) {
+        return false;
     }
+    if needed_name(path) {
+        return true;
+    }
+    let roots = config_dir(app).ok().into_iter().chain(maps_dir().map(PathBuf::from)).chain(bestiary_dir().map(PathBuf::from));
+    if roots.into_iter().any(|dir| under(&dir, path)) {
+        return true;
+    }
+    let same = |other: &Path| lowered(other) == lowered(path);
+    pulse_config_candidates().iter().any(|c| same(Path::new(c))) || configured_files(app).iter().any(|f| same(f))
+}
+
+fn read_check(app: &AppHandle, path: &str) -> Result<(), String> {
+    if may_read(app, path) { Ok(()) } else { Err(format!("EACCES: the program reads only its own files: {path}")) }
+}
+
+/// The whole text of a file (UTF-8, a BOM dropped, at most `MAX_READ`), or None when there is no such file.
+#[tauri::command]
+async fn read_text(app: AppHandle, path: String) -> Result<Option<String>, String> {
+    off_main(move || {
+        read_check(&app, &path)?;
+        let file = match File::open(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(io_error(&path, e)),
+        };
+        let mut bytes = Vec::new();
+        file.take(MAX_READ).read_to_end(&mut bytes).map_err(|e| io_error(&path, e))?;
+        let text = String::from_utf8_lossy(&bytes);
+        Ok(Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()))
+    })
+    .await
 }
 
 /// The .wav names in C:\Windows\Media, sorted: the alert sounds to choose from in the settings.
@@ -143,18 +214,26 @@ fn windows_sounds() -> Vec<String> {
 }
 
 #[tauri::command]
-fn file_size(path: String) -> Result<u64, String> {
-    fs::metadata(&path).map(|m| m.len()).map_err(|e| io_error(&path, e))
+async fn file_size(app: AppHandle, path: String) -> Result<u64, String> {
+    off_main(move || {
+        read_check(&app, &path)?;
+        fs::metadata(&path).map(|m| m.len()).map_err(|e| io_error(&path, e))
+    })
+    .await
 }
 
 /// `length` bytes from `position` (fewer at the end of the file), as raw bytes.
 #[tauri::command]
-fn read_range(path: String, position: u64, length: u64) -> Result<Response, String> {
-    let mut file = File::open(&path).map_err(|e| io_error(&path, e))?;
-    file.seek(SeekFrom::Start(position)).map_err(|e| io_error(&path, e))?;
-    let mut data = Vec::new();
-    file.take(length.min(MAX_READ)).read_to_end(&mut data).map_err(|e| io_error(&path, e))?;
-    Ok(Response::new(data))
+async fn read_range(app: AppHandle, path: String, position: u64, length: u64) -> Result<Response, String> {
+    off_main(move || {
+        read_check(&app, &path)?;
+        let mut file = File::open(&path).map_err(|e| io_error(&path, e))?;
+        file.seek(SeekFrom::Start(position)).map_err(|e| io_error(&path, e))?;
+        let mut data = Vec::new();
+        file.take(length.min(MAX_READ)).read_to_end(&mut data).map_err(|e| io_error(&path, e))?;
+        Ok(Response::new(data))
+    })
+    .await
 }
 
 /// True for a file directly in `dir`: no «..» or «.» anywhere in the path, the parent is exactly `dir`.
@@ -165,17 +244,24 @@ fn inside(dir: &Path, path: &Path) -> bool {
 }
 
 /// Write a file in the launcher's config folder: a temporary file, then a rename, so a crash never leaves half a file.
+/// Each write has its own temporary name: two writes of one file at once never share half a file.
+static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 #[tauri::command]
-fn write_text(app: AppHandle, path: String, text: String) -> Result<(), String> {
+async fn write_text(app: AppHandle, path: String, text: String) -> Result<(), String> {
     let dir = config_dir(&app)?;
     let target = PathBuf::from(&path);
     if !inside(&dir, &target) {
         return Err(format!("EACCES: writing outside the launcher's config folder is not allowed: {path}"));
     }
-    fs::create_dir_all(&dir).map_err(|e| io_error(&path, e))?;
-    let temporary = target.with_extension("tmp");
-    fs::write(&temporary, text).map_err(|e| io_error(&path, e))?;
-    fs::rename(&temporary, &target).map_err(|e| io_error(&path, e))
+    off_main(move || {
+        fs::create_dir_all(&dir).map_err(|e| io_error(&path, e))?;
+        let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let temporary = target.with_extension(format!("{n}.tmp"));
+        fs::write(&temporary, text).map_err(|e| io_error(&path, e))?;
+        fs::rename(&temporary, &target).map_err(|e| { let _ = fs::remove_file(&temporary); io_error(&path, e) })
+    })
+    .await
 }
 
 /// Names that only mean this computer or a local network.
@@ -196,6 +282,23 @@ fn allowed_url(url: &str) -> bool {
     !LOCAL_SUFFIXES.iter().any(|suffix| host.ends_with(suffix))
 }
 
+/// The address a redirect leads to: a whole address as it is, a path («/a/b») on the host of `from`; anything else
+/// (a relative path, «//host») becomes an address `allowed_url` refuses.
+fn redirect_target(from: &str, location: &str) -> String {
+    // the scheme in any letter case («HTTPS://»), written in lower case for `allowed_url`
+    for scheme in ["https://", "http://"] {
+        if location.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme)) {
+            return format!("{scheme}{}", &location[scheme.len()..]);
+        }
+    }
+    match (location.strip_prefix('/'), from.strip_prefix("https://")) {
+        (Some(path), Some(rest)) if !path.starts_with('/') => {
+            format!("https://{}/{path}", rest.split(['/', '?', '#']).next().unwrap_or(""))
+        }
+        _ => String::new(),
+    }
+}
+
 /// GET (the page text, at most 2 MB) or HEAD of a knowledge-base address, with the response headers.
 /// ETag and Last-Modified keep their usual spelling, as the core reads them.
 #[tauri::command]
@@ -207,9 +310,21 @@ async fn http_fetch(url: String, method: String) -> Result<(String, std::collect
         return Err(format!("unsupported method {method}"));
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).build();
-        let response = agent.request(&method, &url).set("User-Agent", "Pulse").set("Accept-Language", "ru")
-            .call().map_err(|e| e.to_string())?;
+        // redirects are followed here, each new address checked as the first one was (ureq's own would not check them)
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).redirects(0).build();
+        let mut url = url;
+        let mut hops = 0;
+        let response = loop {
+            let response = agent.request(&method, &url).set("User-Agent", "Pulse").set("Accept-Language", "ru")
+                .call().map_err(|e| e.to_string())?;
+            let Some(next) = (300..400).contains(&response.status()).then(|| response.header("Location")).flatten() else { break response };
+            let next = redirect_target(&url, next);
+            hops += 1;
+            if hops > 5 || !allowed_url(&next) {
+                return Err(format!("EACCES: the address redirects to one that cannot be asked: {next}"));
+            }
+            url = next;
+        };
         let mut headers = std::collections::HashMap::new();
         for name in response.headers_names() {
             let key = match name.to_ascii_lowercase().as_str() {
@@ -550,9 +665,12 @@ async fn db_query(app: AppHandle, sql: String, params: Vec<serde_json::Value>) -
 /// Close the open database: the next query opens the file of the server config.json names now (the settings call it
 /// after the server changed, then reload the window).
 #[tauri::command]
-fn db_reset() -> Result<(), String> {
-    *PULSE.lock().map_err(|e| e.to_string())? = None;
-    Ok(())
+async fn db_reset() -> Result<(), String> {
+    off_main(|| {
+        *PULSE.lock().map_err(|e| e.to_string())? = None;
+        Ok(())
+    })
+    .await
 }
 
 /// Move and resize the overlay window in one step (physical pixels). Two separate calls (position, then size) show one
@@ -633,9 +751,36 @@ fn update_status(app: AppHandle) -> UpdateStatus {
 /// The only place an update is downloaded from: a file of this project's GitHub releases.
 const RELEASE_FILES: &str = "https://github.com/yshu17/aion-pulse/releases/download/";
 
+/// One part of a release file's address («v2.6.0», «Pulse%2B.exe») once its %XX escapes are decoded: letters, digits and
+/// «._+-» only, not «.» or «..». The decoding matters: an address parser turns «%2e%2e» into «..» before asking.
+fn release_part_ok(part: &str) -> bool {
+    let bytes = part.as_bytes();
+    let mut decoded = String::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let byte = if bytes[i] == b'%' {
+            let Some(hex) = part.get(i + 1..i + 3) else { return false };
+            let Ok(byte) = u8::from_str_radix(hex, 16) else { return false };
+            i += 3;
+            byte
+        } else {
+            i += 1;
+            bytes[i - 1]
+        };
+        if !(byte.is_ascii_alphanumeric() || b"._+-".contains(&byte)) {
+            return false;
+        }
+        decoded.push(byte as char);
+    }
+    !decoded.is_empty() && !decoded.chars().all(|c| c == '.')
+}
+
+/// A file of this project's releases: exactly «<tag>/<file>» after `RELEASE_FILES`.
 fn update_url_ok(url: &str) -> bool {
-    url.strip_prefix(RELEASE_FILES)
-        .is_some_and(|rest| !rest.is_empty() && !rest.contains("..") && !rest.contains(['?', '#', '@', '\\']))
+    url.strip_prefix(RELEASE_FILES).is_some_and(|rest| {
+        let parts: Vec<&str> = rest.split('/').collect();
+        parts.len() == 2 && parts.iter().all(|part| release_part_ok(part))
+    })
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -890,8 +1035,11 @@ async fn db_pack_install(app: AppHandle, server: Option<String>) -> Result<(), S
         unzip_safe(&zip_path, &stage)?;
         check_db_file(&stage.join(PULSE_DB), &pack)?;
         fs::write(stage.join("pack.json"), serde_json::to_vec_pretty(&pack).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; // last: the folder is whole
-        *PULSE.lock().map_err(|e| e.to_string())? = None; // nothing holds the old file open
+        // nothing holds the old file open, and no query opens it again until the new folder is in place
+        let mut held = PULSE.lock().map_err(|e| e.to_string())?;
+        *held = None;
         swap_dir(&home.join(db.home), &stage, &home.join(format!("{}-old", db.home)))?;
+        drop(held);
         let _ = fs::remove_dir_all(&work);
         Ok(())
     })
@@ -1013,7 +1161,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{server_db, server_db_file, ServerDb, DB_MANIFEST, DB_MANIFEST_LEGACY, adopt_staged_db, check_db_file, choose_db, pack_wanted, swap_dir, DbPack, DB_SCHEMA_SUPPORTED, allowed_url, has_game, inside, put_maps_in_place, query_db, reading_sql, split_ranges, unzip_safe, update_url_ok, MapsPack};
+    use super::{server_db, server_db_file, ServerDb, DB_MANIFEST, DB_MANIFEST_LEGACY, adopt_staged_db, check_db_file, choose_db, pack_wanted, swap_dir, DbPack, DB_SCHEMA_SUPPORTED, allowed_url, redirect_target, has_game, inside, needed_name, plain_local, under, put_maps_in_place, query_db, reading_sql, split_ranges, unzip_safe, update_url_ok, MapsPack};
     use std::io::Write;
     use std::path::Path;
 
@@ -1031,6 +1179,25 @@ mod tests {
         }
         writer.finish().unwrap();
         (dir, path)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reads_only_plain_local_paths_of_its_own_files() {
+        assert!(plain_local(Path::new(r"C:\Games\Aion\classic\Chat.log")));
+        assert!(plain_local(Path::new("C:/Games/Aion/classic/Chat.log")));
+        for bad in [r"\\server\share\Chat.log", r"\\?\C:\x\Chat.log", r"C:\a\..\Users\me\secret.txt",
+            r"relative\Chat.log", r"C:Chat.log", r"C:\x\secret.txt:a.wav"] {
+            assert!(!plain_local(Path::new(bad)), "{bad}");
+        }
+        assert!(under(Path::new(r"C:\Users\Me\AppData\Pulse"), Path::new(r"c:\users\me\appdata\pulse\counters.json")));
+        assert!(under(Path::new(r"C:\Pulse\data\maps"), Path::new(r"C:\Pulse\data\maps\client\df1.jpg")));
+        assert!(!under(Path::new(r"C:\Pulse\data\maps"), Path::new(r"C:\Pulse\data\maps")));
+        assert!(!under(Path::new(r"C:\Pulse\data\maps"), Path::new(r"C:\Pulse\data\maps2\x.jpg")));
+        assert!(needed_name(Path::new(r"D:\Aion\classic\CHAT.LOG")));
+        assert!(needed_name(Path::new(r"C:\Windows\Media\Windows Ding.wav")));
+        assert!(!needed_name(Path::new(r"C:\Users\me\.ssh\id_rsa")));
+        assert!(!needed_name(Path::new(r"C:\Users\me\Chat.log.bak")));
     }
 
     #[test]
@@ -1107,6 +1274,15 @@ mod tests {
         assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/../../evil/x.exe"));
         assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/v2/x.exe?redirect=evil"));
         assert!(!update_url_ok("https://github.com.evil.net/yshu17/aion-pulse/releases/download/v2/x.exe"));
+        // GitHub's own spelling of «Pulse+.exe»
+        assert!(update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/v2.6.0/Pulse%2B.exe"));
+        // escapes that a URL parser turns into «..» or «/» leave the project's releases
+        assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/%2e%2e/%2e%2e/evil/x.exe"));
+        assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/%2E%2E/x.exe"));
+        assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/v2%2fx.exe/y"));
+        assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/v2/%252e%252e"));
+        assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/v2/x%2"));
+        assert!(!update_url_ok("https://github.com/yshu17/aion-pulse/releases/download/v2/a/b.exe"));
     }
 
     #[test]
@@ -1165,6 +1341,14 @@ mod tests {
         assert!(!allowed_url("https://printer.local/"));
         assert!(!allowed_url("https://intranet/")); // no dot: not a public name
         assert!(!allowed_url("https:///nohost"));
+        // a redirect is checked like the first address
+        assert_eq!(redirect_target("https://kb.aionempire.com/a?x", "/b/c"), "https://kb.aionempire.com/b/c");
+        assert_eq!(redirect_target("https://kb.aionempire.com/a", "https://news.aionempire.net/x"), "https://news.aionempire.net/x");
+        assert_eq!(redirect_target("https://kb.aionempire.com/a", "HTTPS://kb.aionempire.com/x"), "https://kb.aionempire.com/x");
+        assert!(!allowed_url(&redirect_target("https://kb.aionempire.com/a", "HTTP://kb.aionempire.com/x")));
+        assert!(!allowed_url(&redirect_target("https://kb.aionempire.com/a", "http://127.0.0.1/")));
+        assert!(!allowed_url(&redirect_target("https://kb.aionempire.com/a", "//evil.local/x")));
+        assert!(!allowed_url(&redirect_target("https://kb.aionempire.com/a", "b/c")));
         assert!(!allowed_url("file:///C:/Windows/system.ini"));
     }
 

@@ -1,12 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { FeedMode } from "./chatRows";
 import { Feed } from "./Feed";
 import { IconPlay, IconReset, IconStop } from "./icons";
 import { PartIcon } from "./settingsIcons";
 import { reportText } from "./bugReport";
-import { copyText } from "./map/GatherPanel";
+import { copyText } from "./clipboard";
 import { closeCardWindow, openCardWindow } from "./cardLink";
 import { ItemCard, OpenCard, OpenItem } from "./ItemCard";
 import { platform } from "./platform";
@@ -14,6 +14,7 @@ import { ItemsPanel } from "./ItemsPanel";
 import { CardRef, ChatPlace, MapTarget, OpenMap, OpenPlace, OpenRef } from "./map/placeLink";
 import { AnimatePresence } from "motion/react";
 import { Glide, Pop } from "./fx";
+import { Presence } from "./motion";
 import { SettingsPanel } from "./SettingsPanel";
 import { setSidePrefs } from "./SideBadge";
 import { enterOverlay, hidePopup, leaveOverlay, onAction, POPUP_HIDE_MS, POPUP_SHOW_MS, sendState, showPopup } from "./overlayWindow";
@@ -38,12 +39,13 @@ import { useWatch } from "./useWatch";
 
 const MODES: [string, string][] = [["or", "Слово или предмет"], ["words", "Только слова"], ["items", "Только предметы"], ["and", "Слово и предмет"]];
 
-// the big screens come with their first opening: the chat, shown at the start, does not wait for the map's and the database's code
-const MapTab = lazy(() => import("./map/MapTab").then((m) => ({ default: m.MapTab })));
-const BestiaryTab = lazy(() => import("./bestiary/BestiaryTab").then((m) => ({ default: m.BestiaryTab })));
-const DbTab = lazy(() => import("./db/DbTab").then((m) => ({ default: m.DbTab })));
-const GearTab = lazy(() => import("./gear/GearTab").then((m) => ({ default: m.GearTab })));
-const StigmaTab = lazy(() => import("./stigma/StigmaTab").then((m) => ({ default: m.StigmaTab })));
+// the big screens come with their first opening: the chat, shown at the start, does not wait for the map's and the database's code;
+// memo: a hidden tab is not drawn again when only the chat changed (its props are stable)
+const MapTab = lazy(() => import("./map/MapTab").then((m) => ({ default: memo(m.MapTab) })));
+const BestiaryTab = lazy(() => import("./bestiary/BestiaryTab").then((m) => ({ default: memo(m.BestiaryTab) })));
+const DbTab = lazy(() => import("./db/DbTab").then((m) => ({ default: memo(m.DbTab) })));
+const GearTab = lazy(() => import("./gear/GearTab").then((m) => ({ default: memo(m.GearTab) })));
+const StigmaTab = lazy(() => import("./stigma/StigmaTab").then((m) => ({ default: memo(m.StigmaTab) })));
 
 /** One tab's place: all the opened tabs lie one on another, only the chosen one is seen (a hidden one keeps its size and scroll). */
 function Pane({ on, children }: { on: boolean; children: ReactNode }) {
@@ -185,6 +187,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
     go("Карта");
   }, [go]);
   const openPlace = useCallback((place: ChatPlace) => openMap({ type: "place", ...place }), [openMap]);
+  const clearMapTarget = useCallback(() => setMapTarget(null), []);
   // a name in a card of «База данных» opens where it lives: an NPC in «NPC», a zone on the map, an item, a quest or a title in its section
   const [npcTarget, setNpcTarget] = useState<{ id: string; name: string; n: number; view?: "stock" } | null>(null);
   const [dbTarget, setDbTarget] = useState<(CardRef & { n: number; section: string }) | null>(null);
@@ -208,6 +211,14 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
     return () => window.removeEventListener("keydown", esc);
   }, []);
   const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => { // the confirmation closes as every other layer: Esc or a click past it
+    if (!confirmReset) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setConfirmReset(false); };
+    const off = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".reset-box")) setConfirmReset(false); };
+    window.addEventListener("keydown", esc);
+    window.addEventListener("pointerdown", off);
+    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("pointerdown", off); };
+  }, [confirmReset]);
   const [reported, setReported] = useState(false); // the bug button: the report went to the clipboard
   const [found, reacted, missed] = watch.counters;
   const cfg = boot.config;
@@ -257,7 +268,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
               <div className="reset-box">
                 <button className="link" aria-expanded={confirmReset} onClick={() => setConfirmReset(true)}><IconReset />Сбросить</button>
                 <span className="since">{sinceText}</span>
-                {confirmReset && (
+                <Presence show={confirmReset}>
                   <div className="confirm" role="alertdialog" aria-label="Сбросить счётчики?">
                     <b>Сбросить счётчики?</b>
                     <div className="muted">{found} найдено, {reacted} принято, {missed} пропущено обнулятся. Отменить нельзя.</div>
@@ -266,7 +277,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
                       <button className="btn" autoFocus onClick={() => setConfirmReset(false)}>Оставить</button>
                     </div>
                   </div>
-                )}
+                </Presence>
               </div>
               <span className="spacer" />
               {feedMode === "all" && (
@@ -313,7 +324,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
         <Pane on={!blocked && tab === "Карта"}>
           <OpenMap.Provider value={openMap}>
             <OpenRef.Provider value={openRef}>
-              <MapTab boot={boot} target={mapTarget} home={mapHome} onPlaceCleared={() => setMapTarget(null)} />
+              <MapTab boot={boot} target={mapTarget} home={mapHome} onPlaceCleared={clearMapTarget} />
             </OpenRef.Provider>
           </OpenMap.Provider>
         </Pane>

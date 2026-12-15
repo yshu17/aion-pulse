@@ -86,7 +86,8 @@ button:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(.97)
 .pane.on > main, main.soon { animation: tab-in var(--fade-ms, var(--t)) var(--ease-out); }
 .panes { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .pane { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
-.pane:not(.on) { visibility: hidden; pointer-events: none; }
+/* content-visibility: a hidden tab is not laid out or painted (its endless shines stop too), its state and scroll stay */
+.pane:not(.on) { visibility: hidden; pointer-events: none; content-visibility: hidden; }
 /* duotone icons (icons.tsx) keep one colour on a filled button: the text colour of the button */
 .btn.primary, .bst-where-go, .toast .btn.primary, .btn.danger { --duo-flat: currentColor; }
 /* what loads appears softly instead of popping in: the window after its settings, pictures as they arrive (items, the
@@ -141,3 +142,21 @@ html.no-fade .window, html.no-fade main, html.no-fade img, html.no-fade .bst-row
 button:has(> .seg-pill, > .bst-glide, > .tab-line, > .map-glide):active:not(:disabled) { transform: none; }
 .btn.primary:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent); }
 @media (prefers-reduced-motion: reduce) { .btn, .tab, .chip { transition: none; } .btn:active:not(:disabled), .tab:active, .chip:active { transform: none; } }
+
+/* one row, one height: the filter pills, ranges and small fields stand as tall as the search field and buttons beside them
+   (.window in front: the tab sheets load with their tab, after this file, and would win at the same weight) */
+.window :is(.bst-flt, .bst-reset, .dbt-chip, .dbt-range, .gear-set, .gear-level input, .stg-level input, .sch-bar .sch-chip, .go) { height: var(--ctl-h); }
+.window .gear-set.add { display: inline-flex; align-items: center; padding-block: 0; }
+.window :is(.stg-level .btn, .gear-enchant .btn) { width: var(--ctl-h); padding: 0; } /* square, not 30 × 36 */
+.window .dbt-range input.field { height: 26px; }
+/* a clickable pill or header says so under the pointer */
+.dbt-chip:hover, .gear-tabs button:hover, .gear-set button:hover, .gear-set.add:hover, .gear-cons-chips button:hover,
+.drops-chips button:hover, .stg-levels button:hover:not(:disabled), .bst-quest-roles button:hover { color: var(--text); border-color: var(--border-control); }
+.group-head:hover, .dbt-zone > summary:hover, .dbt-src > summary:hover { background: var(--surface-3); }
+.window .bst-pop { background: var(--pop-bg); box-shadow: var(--pop-shadow); } /* the same layer as every other menu */
+/* windows over the page come in softly: the scrim fades, the box pops as the menus do; a tab inside a card fades in as the top tabs */
+.gear-modal, .first-run { animation: appear var(--t) var(--ease-out); }
+.gear-picker, .gear-confirm, .first-run > * { animation: pop-in var(--t) var(--ease-out); }
+.bst-panel, .gear-lists, .gear-amp, .gear-compare { animation: tab-in var(--t) var(--ease-out); }
+/* the confirmation in the chat leaves the way it came */
+.presence.leaving > .confirm { animation: pop-out var(--t-leave) var(--ease-in) forwards; }

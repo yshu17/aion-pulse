@@ -1,6 +1,6 @@
 import { m } from "motion/react";
 import { FADE, SPRING } from "./fx";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LOUD } from "../core/chat/session";
 import { messageSegments } from "../core/chat/segments";
@@ -9,7 +9,7 @@ import { segmentItemIds } from "../core/items/card";
 import { catalogById, gradeOf, itemNames, specByName } from "./data";
 import { Icon } from "./Icon";
 import { useOpenItem } from "./ItemCard";
-import { zones } from "./map/mapData";
+import { zones } from "./map/mapZones";
 import { plainMessage, useOpenPlace } from "./map/placeLink";
 import { IconDown } from "./icons";
 import type { AlertState } from "./useWatch";
@@ -71,13 +71,13 @@ function Text({ text, hits, links, from }: { text: string; hits: string[]; links
   );
 }
 
-/** A match: a card with the item picture, the countdown and «Принять» while it waits. */
-function Match({ row, alerts, channel, fresh }: { row: FeedRow; alerts: Alerts; channel: boolean; fresh: boolean }) {
+/** A match: a card with the item picture, the countdown and «Принять» while it waits. Memo: drawn again only when its own
+ * countdown or state changes, not on every tick of the feed. */
+const Match = memo(function Match({ row, done, left, reactSec, onAccept, channel, fresh }: { row: FeedRow; done: AlertState | undefined;
+  left: number | undefined; reactSec: number; onAccept(alertId: number): void; channel: boolean; fresh: boolean }) {
   const entry = row.entry!;
   const loud = entry.kind === LOUD;
   const id = entry.alert_id;
-  const done = id !== null ? alerts.state[id] : undefined;
-  const left = id !== null ? alerts.remaining[id] : undefined;
   const item = entry.msg.item_ids.map((x) => catalogById[x]).find(Boolean);
   return (
     <m.li className={`msg motion${loud ? " loud" : ""}${row.historic ? " old" : ""}${done ? ` ${done}` : ""}`}
@@ -91,19 +91,19 @@ function Match({ row, alerts, channel, fresh }: { row: FeedRow; alerts: Alerts; 
           {done === "accepted" && <span className="badge ok">принято</span>}
           {done === "missed" && <span className="badge bad">пропущено</span>}
           {id !== null && !done && left !== undefined && <span className={`left${left <= 8 ? " urgent" : ""}`}>{clock(left)}</span>}
-          {id !== null && !done && <button className="btn mini" onClick={() => alerts.onAccept(id)}>Принять</button>}
+          {id !== null && !done && <button className="btn mini" onClick={() => onAccept(id)}>Принять</button>}
         </div>
         <div className="msg-text"><Text text={entry.msg.text} hits={entry.hits} links={entry.msg.item_ids} from={{ nick: entry.msg.nick, time: entry.msg.time.slice(-8) }} /></div>
       </div>
-      {id !== null && !done && left !== undefined && alerts.reactSec > 0 && (
-        <span className="drain" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(1, left / alerts.reactSec)) * 100}%` }} /></span>
+      {id !== null && !done && left !== undefined && reactSec > 0 && (
+        <span className="drain" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(1, left / reactSec)) * 100}%` }} /></span>
       )}
     </m.li>
   );
-}
+});
 
-/** Any other chat line: one compact line with its time and channel, as in the game. */
-function Line({ row, fresh }: { row: FeedRow; fresh: boolean }) {
+/** Any other chat line: one compact line with its time and channel, as in the game. Memo: a line never changes. */
+const Line = memo(function Line({ row, fresh }: { row: FeedRow; fresh: boolean }) {
   const label = channelLabel(row);
   const color = row.category ? CHANNEL_COLORS[row.category] : undefined;
   return (
@@ -117,7 +117,7 @@ function Line({ row, fresh }: { row: FeedRow; fresh: boolean }) {
       </span>
     </m.li>
   );
-}
+});
 
 interface Props {
   rows: FeedRow[];
@@ -128,8 +128,7 @@ interface Props {
 }
 
 /** The chat as in the game: the newest line at the bottom, the list pressed to the bottom edge, older lines above. */
-export function Feed({ rows, mode, system, reactSec, alerts: given }: Props) {
-  const alerts: Alerts = { ...given, reactSec };
+export function Feed({ rows, mode, system, reactSec, alerts }: Props) {
   const list = useRef<HTMLUListElement>(null);
   const stick = useRef(true);
   const [seen, setSeen] = useState(0); // the last row key the user has seen at the bottom
@@ -173,7 +172,9 @@ export function Feed({ rows, mode, system, reactSec, alerts: given }: Props) {
         {visible.map((row, i) => (
           <Fragment key={row.key}>
             {i === firstNew && i > 0 && <li className="divider"><span>выше история, ниже новые сообщения</span></li>}
-            {row.entry ? <Match row={row} alerts={alerts} channel={mode === "all"} fresh={fresh(row.key)} /> : <Line row={row} fresh={fresh(row.key)} />}
+            {row.entry ? <Match row={row} reactSec={reactSec} onAccept={alerts.onAccept}
+              done={row.entry.alert_id !== null ? alerts.state[row.entry.alert_id] : undefined}
+              left={row.entry.alert_id !== null ? alerts.remaining[row.entry.alert_id] : undefined} channel={mode === "all"} fresh={fresh(row.key)} /> : <Line row={row} fresh={fresh(row.key)} />}
           </Fragment>
         ))}
       </ul>

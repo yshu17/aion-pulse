@@ -42,7 +42,7 @@
 .map-poi:active { transform: translate(-50%, -50%) scale(1.05); }
 /* the kit scales every pressed button; these sit by translate(-50%, -50%), which that rule drops: they jumped sideways on a press */
 button.map-poi:active:not(:disabled), button.map-npc:active:not(:disabled) { transform: translate(-50%, -50%) scale(1.05); }
-button.world-zone-name:active:not(:disabled), button.world-label:active:not(:disabled) { transform: translate(-50%, -50%) scale(1.02); }
+button.world-zone-name:active:not(:disabled) { transform: translate(-50%, -50%) scale(1.02); }
 .map-poi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 /* every pick (a point, an NPC's point, the chat place, your mark) blinks on and off 5 times in about 3 s, then stays */
 @keyframes map-blink { 50% { opacity: 0; } }
@@ -99,10 +99,10 @@ button.world-zone-name:active:not(:disabled), button.world-label:active:not(:dis
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); }
 .map-near button:hover { border-color: var(--border-control); background: var(--surface-3); }
 .map-near button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.map-near img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+.map-near img { width: 32px; height: 32px; object-fit: contain; flex: none; } /* every list of the side panel: 32 */
 .map-near .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .map-near .t b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-near .t span { color: var(--muted); font-size: 12px; }
+.map-near .t span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-near .m { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .map-near .chev { color: var(--muted); }
 .map-point-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -170,26 +170,18 @@ button.map-gather:active:not(:disabled) { transform: translate(-50%, -50%) scale
 .map-crumbs .on { color: var(--text); font-weight: 600; }
 .map-crumbs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .map-view:has(.world-layer) { cursor: default; }
-.world-globe, .world-region { position: absolute; inset: 0; }
-.world-globe.pointing, .world-region.pointing { cursor: pointer; }
-.world-glow { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, rgba(255, 214, 140, .16) 0, rgba(140, 110, 220, .08) 45%, transparent 70%); }
-.world-part { position: absolute; pointer-events: none; }
-.world-part img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.world-part .over { opacity: 0; transition: opacity var(--t) var(--ease-out); }
-.world-part.on .over { opacity: 1; }
-.world-part.on { filter: drop-shadow(0 0 14px rgba(255, 196, 90, .45)); }
-.world-label, .world-zone-name { position: absolute; transform: translate(-50%, -50%); padding: 2px 8px; border: 0; border-radius: 6px; background: none;
+.world-region { position: absolute; inset: 0; }
+.world-region.pointing { cursor: pointer; }
+.world-zone-name { position: absolute; transform: translate(-50%, -50%); padding: 2px 8px; border: 0; border-radius: 6px; background: none;
   cursor: pointer; color: #fff4d6; font: 700 17px/1.2 var(--font); white-space: nowrap; display: flex; flex-direction: column; align-items: center;
   text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000, 0 2px 6px #000; transition: color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out); }
-.world-label small { font-size: 11px; font-weight: 600; color: #d8c8a0; }
-.world-label.on, .world-zone-name.on { color: #ffd27a; transform: translate(-50%, -50%) scale(1.06); }
-.world-label:focus-visible, .world-zone-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.world-zone-name.on { color: #ffd27a; transform: translate(-50%, -50%) scale(1.06); }
+.world-zone-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .world-region-map { position: absolute; pointer-events: none; border-radius: 6px; box-shadow: 0 10px 40px #000a; }
 .world-zone-light { position: absolute; pointer-events: none; opacity: 0; transition: opacity var(--t) var(--ease-out); }
 .world-zone-light.on { opacity: 1; }
 .world-zone-name { font-size: 15px; }
-@media (prefers-reduced-motion: reduce) { .world-part .over, .world-zone-light { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .world-zone-light { transition: none; } }
 .map-home { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 12px 0 8px; }
 
 /* the globe and the night sky of aion-map.vercel.app (data/maps/world/site) */
@@ -228,10 +220,11 @@ button.map-gather:active:not(:disabled) { transform: translate(-50%, -50%) scale
   background: none; color: var(--text); text-align: left; cursor: pointer; }
 .map-result-main b { font-weight: 600; font-size: 13px; }
 .map-result-main .muted { font-size: 12px; }
-.map-result-main:hover, .map-result-main:focus-visible { background: var(--surface-2); outline: none; }
+.map-result-main:hover, .map-result-main:focus-visible { background: var(--surface-2); }
+.map-result-main:focus-visible, .map-result-zones button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .map-result-zones { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
 .map-result-zones button { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--muted); font-size: 11px; cursor: pointer; }
-.map-result-zones button:hover, .map-result-zones button:focus-visible { color: var(--text); border-color: var(--border-control); outline: none; }
+.map-result-zones button:hover, .map-result-zones button:focus-visible { color: var(--text); border-color: var(--border-control); }
 .map-result-zones .muted { font-size: 11px; align-self: center; }
 
 /* thousands of points on one canvas (NpcDots.tsx): it takes no clicks, the map finds the dot under the pointer */
@@ -277,7 +270,7 @@ button.map-mark:active:not(:disabled) { transform: translate(-50%, -50%) scale(.
 
 /* a gathering resource in the search results */
 .map-result-gather { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; }
-.map-result-gather img, .map-result-gather i { width: 30px; height: 30px; object-fit: contain; flex: none; }
+.map-result-gather img, .map-result-gather i { width: 32px; height: 32px; object-fit: contain; flex: none; }
 .map-result-gather b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-result-gather .muted { margin-left: auto; flex: none; white-space: nowrap; }
 .map-gather-group .map-result-zones { padding: 0 8px 6px 48px; } /* under the name, past the icon */
@@ -291,7 +284,6 @@ button.map-deco:active:not(:disabled) { transform: translate(-50%, -50%) scale(1
 .map-deco:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .map-deco-sample { flex: none; width: 10px; height: 10px; margin: 0 8px; border-radius: 50%; background: #4aa8ff; border: 1px solid rgba(255, 255, 255, .85); }
 .map-card-icon { width: 34px; height: 34px; flex: none; object-fit: contain; }
-.map-near img { width: 26px; height: 26px; object-fit: contain; flex: none; }
 
 /* moved game points not saved yet (developer mode) */
 

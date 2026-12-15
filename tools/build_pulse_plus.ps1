@@ -33,10 +33,13 @@ if (-not (Test-Path (Join-Path $root "data\bestiary\icons\npc\hp-bars.png"))) {
 }
 
 Push-Location $launcher
+# the exe keeps source paths for panic texts: they say pulse\... and ~\..., not this computer's user folder
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$root=pulse" + [char]0x1f + "--remap-path-prefix=$env:USERPROFILE=~"
 try {
     & npx tauri build --no-bundle
     if ($LASTEXITCODE -ne 0) { throw "tauri build failed: $LASTEXITCODE" }
 } finally {
+    Remove-Item Env:\CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
     Pop-Location
 }
 

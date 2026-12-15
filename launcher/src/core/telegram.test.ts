@@ -1,4 +1,4 @@
-// Step 8 of the port: the Telegram batcher replays the Python golden scenarios (tools/golden_telegram.py).
+// Step 8 of the port: the Telegram batcher replays the Python golden scenarios (fixed answers in tests/golden, the Python core is gone).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

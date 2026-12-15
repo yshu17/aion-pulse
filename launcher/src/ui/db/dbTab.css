@@ -1,5 +1,5 @@
 /* The «База данных» tab (variant A2): pills of the sections, the bar of filters, the list and the card. */
-.dbt { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 22px; }
+.dbt { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 14px; } /* the window gives the side margins, as on the other tabs */
 .dbt-secs { display: flex; gap: 6px; flex-wrap: wrap; }
 .dbt-sec { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;

@@ -165,9 +165,10 @@ export function ScheduleTab({ schedule }: { schedule: Schedule }) {
   useEffect(() => { // a menu closes when the pointer goes elsewhere or the window scrolls
     if (!menu) return;
     const off = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".sch-menu")) setMenu(null); };
+    const blur = () => setMenu(null);
     window.addEventListener("pointerdown", off);
-    window.addEventListener("blur", () => setMenu(null));
-    return () => window.removeEventListener("pointerdown", off);
+    window.addEventListener("blur", blur);
+    return () => { window.removeEventListener("pointerdown", off); window.removeEventListener("blur", blur); };
   }, [menu]);
 
   useEffect(() => { // the filter list of a narrow window closes on a click elsewhere

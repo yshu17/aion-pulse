@@ -5,7 +5,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 
-import { mapsArrived } from "./map/mapData";
+import { mapsArrived } from "./map/mapPictures";
 import { platform } from "./platform";
 
 const FIRST_MS = 3000;

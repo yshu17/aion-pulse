@@ -7,26 +7,11 @@ import { posLink, type GatherNode } from "../../core/map/gathering";
 import { plural } from "../../core/text";
 import { IconCheck, IconChevron, IconCopy, IconEye } from "../icons";
 import { gatherIcon } from "./mapData";
+import { copyText } from "../clipboard";
 
 const SECTIONS = [["essence", "Энергокинез"], ["aether", "Эфирокинез"]] as const;
 
-/** Text to the clipboard (the WebView2 of the program has navigator.clipboard; an old one: a hidden field). */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const field = document.createElement("textarea");
-    field.value = text;
-    field.style.position = "fixed";
-    field.style.opacity = "0";
-    document.body.appendChild(field);
-    field.select();
-    const done = document.execCommand("copy");
-    field.remove();
-    return done;
-  }
-}
+export { copyText };
 
 export function GatherPanel({ nodes, mapId, shown, onToggle, onClear, onCopied, onCopyFailed, onDb }: {
   nodes: { essence: GatherNode[]; aether: GatherNode[] }; mapId: string; shown: string[]; onToggle(id: string): void; onClear(): void;

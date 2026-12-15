@@ -6,8 +6,6 @@
  *   itemSpecs(all) -> (id) -> spec | null    a card's description (item.spec, deflated with meta «spec_dict»)
  */
 
-import { inflate } from "pako";
-
 import { cleanCard } from "../items/cardText";
 import type { WatchItem } from "../items/catalog";
 import type { Spec } from "../items/specs";
@@ -18,8 +16,9 @@ type Bytes = Uint8Array | number[]; // the program's answer gives a BLOB as numb
 const bytes = (value: Bytes) => (value instanceof Uint8Array ? value : Uint8Array.from(value));
 
 export async function itemCatalog(all: All): Promise<{ names: Record<string, string>; catalog: WatchItem[] }> {
+  // the catalog's names are not asked twice: the first query takes only the items without a card (the start reads less)
   const [named, carded] = await Promise.all([
-    all("SELECT id, name FROM item WHERE name <> ''"),
+    all("SELECT id, name FROM item WHERE name <> '' AND catalog_ord IS NULL"),
     all("SELECT id, name, level, category, grade, icon, kind FROM item WHERE catalog_ord IS NOT NULL ORDER BY catalog_ord"),
   ]);
   const names: Record<string, string> = {};
@@ -28,6 +27,7 @@ export async function itemCatalog(all: All): Promise<{ names: Record<string, str
     id: String(row.id), name: row.name, level: row.level ?? NaN, category: row.category ?? "Прочее",
     grade: row.grade ?? "", icon: row.icon ?? "", kind: row.kind ?? "",
   }));
+  for (const item of catalog) if (item.name) names[item.id] = item.name;
   return { names, catalog };
 }
 
@@ -37,7 +37,8 @@ export function itemSpecs(all: All): (id: string) => Promise<Spec | null> {
   return async (id) => {
     if (!/^\d+$/.test(id)) return null;
     dictionary ??= all("SELECT value FROM meta WHERE key = 'spec_dict'").then(([row]) => (row ? bytes(row.value) : null));
-    const [[row], dict] = await Promise.all([all("SELECT spec FROM item WHERE id = ?", [Number(id)]), dictionary]);
+    // pako (30 KB) comes with the first card, not at the start
+    const [[row], dict, { inflate }] = await Promise.all([all("SELECT spec FROM item WHERE id = ?", [Number(id)]), dictionary, import("pako")]);
     if (!row?.spec || !dict) return null;
     return cleanCard(JSON.parse(new TextDecoder().decode(inflate(bytes(row.spec), { dictionary: dict }))) as Spec);
   };

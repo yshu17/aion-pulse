@@ -197,7 +197,8 @@ export function GearTab() {
             onReplace={() => setPicking(selected)} onTakeOff={() => { takeOff(selected); setSelected(null); }}
             lower={chosen.fuse ? items.get(chosen.fuse.id) : undefined} onFuse={() => setFusing(true)} onUnfuse={() => setSlot(selected, (x) => fuseInto(x, null))}
             onFuseStone={(i, id) => setSlot(selected, (x) => { const st = [...x.fuse!.stones]; st[i] = id; return { ...x, fuse: { ...x.fuse!, stones: st } }; })} />
-            : <div className="bst-empty">Выбери слот: пустой откроет список вещей, занятый — заточку и камни.</div>}
+            : all === undefined ? <div className="bst-empty" aria-busy="true">Открываю базу…</div>
+            : all && <div className="bst-empty">Выбери слот: пустой откроет список вещей, занятый — заточку и камни.</div>}
           {sets.length > 0 && <SetsPanel sets={sets} slots={equipped(active.slots, items, stoneById)} all={all ?? null} onWear={wearSet} />}
         </section>
 
@@ -635,7 +636,7 @@ function AmpPanel({ cls, level, set, titles, all, onChange }: {
         {passives && <div className="gear-icons gear-icons-sep" aria-label="Пассивные умения">
           {passive.map((x) => <span key={x.id} className="gear-buff passive" tabIndex={0} aria-label="Пассивное умение: считается всегда"
             {...tip.bind({ name: "Пассивное умение", kind: "Считается всегда", icon: x.icon ? `skills/${x.icon}` : null, lines: effectLines(x.effects) })}>
-            {x.icon ? <Icon name={`skills/${x.icon}`} size={34} /> : <span className="icon blank" />}</span>)}
+            {x.icon ? <Icon name={`skills/${x.icon}`} size={34} /> : <span className="icon blank" style={{ width: 34, height: 34 }} />}</span>)}
         </div>}
         {shared.length > 0 && <div className="gear-icons gear-icons-sep" aria-label="Баффы других классов">
           {shared.map(({ owner, skill, step }) => <BuffIcon key={`${owner}-${skill.id}`} name={`${step!.name} (${ownerName(owner)})`} icon={step!.icon} badge={ownerName(owner)[0]}
@@ -665,7 +666,7 @@ function AmpPanel({ cls, level, set, titles, all, onChange }: {
 function BuffIcon({ name, icon, badge, on, onToggle, tip }: { name: string; icon: string | null; badge?: string; on: boolean; onToggle(): void; tip?: object }) {
   return (
     <button type="button" className={`gear-buff${on ? " on" : ""}`} aria-pressed={on} aria-label={name} onClick={onToggle} {...tip}>
-      {icon ? <Icon name={icon} size={34} /> : <span className="icon blank" />}
+      {icon ? <Icon name={icon} size={34} /> : <span className="icon blank" style={{ width: 34, height: 34 }} />}
       {badge && <em aria-hidden>{badge}</em>}
     </button>
   );
@@ -687,7 +688,7 @@ function TitlePick({ titles, picked, onPick }: { titles: Title[]; picked: number
       <h5>Титул</h5>
       {!listing && title ? (
         <div className="gear-title-card">
-          {title.icon ? <Icon name={title.icon} size={40} /> : <span className="icon blank" />}
+          {title.icon ? <Icon name={title.icon} size={40} /> : <span className="icon blank" style={{ width: 40, height: 40 }} />}
           <div>
             <b>{title.name}<SideBadge kind="title" id={title.id} /></b>
             <dl>{title.bonus.map((b) => { const [k, v] = bonusLine(b); return <Fragment key={b}><dt>{k}</dt><dd>{v}</dd></Fragment>; })}</dl>
@@ -704,7 +705,7 @@ function TitlePick({ titles, picked, onPick }: { titles: Title[]; picked: number
           <ul className="gear-titles">
             {found.map((t) => (
               <li key={t.id}><button type="button" className={t.id === picked ? "on" : ""} onClick={() => { onPick(t.id); close(); }}>
-                {t.icon ? <Icon name={t.icon} size={32} /> : <span className="icon blank" />}
+                {t.icon ? <Icon name={t.icon} size={32} /> : <span className="icon blank" style={{ width: 32, height: 32 }} />}
                 <span><b>{t.name}<SideBadge kind="title" id={t.id} /></b><small>{titleSummary(t.bonus)}</small></span>
               </button></li>
             ))}

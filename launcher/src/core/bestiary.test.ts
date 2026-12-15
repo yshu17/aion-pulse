@@ -1,4 +1,4 @@
-// Step 7 of the port: core/bestiary replays the Python golden results (tools/golden_bestiary.py) on the fixture
+// Step 7 of the port: core/bestiary replays the Python golden results (fixed answers in tests/golden, the Python core is gone) on the fixture
 // database, and on the real local database when local/bestiary/ has it.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

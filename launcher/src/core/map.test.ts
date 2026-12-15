@@ -1,4 +1,4 @@
-// Step 6 of the port: map points of interest and the spawn circle replay the Python golden results (tools/golden_map.py).
+// Step 6 of the port: map points of interest and the spawn circle replay the Python golden results (fixed answers in tests/golden, the Python core is gone).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

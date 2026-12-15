@@ -106,8 +106,10 @@ export class WatchSession {
       }
     }
     if (loudOf(batch).length) {
-      batch.announce = this.tracker.pendingIds.filter((id) => !this.announced.has(id));
-      for (const id of batch.announce) this.announced.add(id);
+      const pending = new Set(this.tracker.pendingIds);
+      batch.announce = [...pending].filter((id) => !this.announced.has(id));
+      // an alert that is no longer pending never comes back: the set keeps only the waiting ones
+      this.announced = new Set([...this.announced, ...batch.announce].filter((id) => pending.has(id)));
     }
     return batch;
   }

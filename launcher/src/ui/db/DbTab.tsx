@@ -32,6 +32,7 @@ import { markOf, QuestIcon } from "./QuestIcon";
 import { REWARD_ICON, REWARD_NAME, rewardKind, type QuestMark } from "../../core/db/questRewards";
 import { CountUp } from "../fx";
 import "../bestiary/bestiary.css";
+import { RowsSkeleton } from "../Skeleton";
 import "./dbTab.css";
 
 const PAGE = 100;
@@ -267,6 +268,7 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
             <span>Показано {rows.length.toLocaleString("ru-RU")} из {total.toLocaleString("ru-RU")}</span>
             <button type="button" className="dbt-more-link" disabled={loading} onClick={() => void load(rows.length)}>{loading ? "Загружаю…" : "ещё"}</button>
           </div>}
+          {(all === undefined || (loading && !rows.length)) && <RowsSkeleton />}
           {all === null && <div className="bst-empty">База игры не найдена: нет файла data/pulse.db.</div>}
           {all && !loading && !rows.length && <div className="bst-empty">{failed || "Ничего не нашлось: проверь слово или сбрось фильтры."}</div>}
         </section>
@@ -275,7 +277,7 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
             : selected && all ? (items
               ? <ItemDetail all={all} row={selected} section={section} ticked={ticked.some((r) => r.id === selected.id)} onTick={() => tick(selected)} />
               : section === "quests" ? <QuestDetail all={all} row={selected} /> : <EntityDetail all={all} entity={ENTITY[section]} row={selected} />)
-              : <div className="bst-empty">Выбери запись в списке.</div>}
+              : all === undefined ? <div className="bst-empty" aria-busy="true">Открываю базу…</div> : <div className="bst-empty">Выбери запись в списке.</div>}
         </section>
       </div>
     </main>

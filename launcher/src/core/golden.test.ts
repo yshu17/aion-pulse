@@ -1,4 +1,4 @@
-// The TypeScript core gives the same results as the Python core (tests/golden/*.json, made by tools/golden_gen.py).
+// The TypeScript core gives the same results as the Python core (tests/golden/*.json, fixed answers of the former Python core).
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

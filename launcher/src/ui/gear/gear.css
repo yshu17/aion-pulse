@@ -1,5 +1,5 @@
 /* «Калькуляторы → Экипировка»: the bar, the doll, the item and its tuning, the characteristics, the picker. */
-.gear { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 22px; }
+.gear { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 14px; } /* the window gives the side margins, as on the other tabs */
 .gear-bar { flex-wrap: wrap; }
 .gear-level { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .gear-level input { width: 62px; height: 32px; padding: 0 8px; border: 1px solid var(--border-control); border-radius: var(--r-ctl); background: var(--bg); color: var(--text); font: inherit; }
@@ -14,14 +14,12 @@
 .gear-doll, .gear-item, .gear-stats { min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scrollbar-width: thin; }
 .gear-doll { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; align-content: start;
   background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface)); }
-.gear-col { display: grid; gap: 6px; align-content: start; }
 .gear-slot { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
   color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; transition: border-color .15s, background .15s; }
 .gear-slot:hover { border-color: var(--border-control); }
 .gear-slot.sel { border-color: var(--accent); background: var(--accent-subtle); }
 .gear-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .gear-slot .icon { border-radius: 6px; flex: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--g, var(--border)) 60%, transparent); }
-.gear-empty { width: 40px; height: 40px; flex: none; border-radius: 6px; border: 1px dashed var(--border-control); background: #0f1014; }
 .gear-slot-text { display: flex; flex-direction: column; min-width: 0; }
 .gear-slot-text small { color: var(--muted); font-size: 11px; }
 .gear-slot-text b { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--g, var(--text)); }
@@ -47,7 +45,7 @@
 
 .gear-stats { display: flex; flex-direction: column; }
 .gear-tabs { display: flex; gap: 4px; padding: 10px 12px 0; border-bottom: 1px solid var(--border); }
-.gear-tabs button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 8px 12px; cursor: pointer;
+.gear-tabs button { white-space: nowrap; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 8px 12px; cursor: pointer;
   border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .gear-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .gear-tabs button:disabled { opacity: .45; cursor: default; }

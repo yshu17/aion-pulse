@@ -1,4 +1,4 @@
-// Step 5 of the port: core/schedule replays the Python golden results (tools/golden_schedule.py).
+// Step 5 of the port: core/schedule replays the Python golden results (fixed answers in tests/golden, the Python core is gone).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
