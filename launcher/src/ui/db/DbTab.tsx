@@ -70,7 +70,7 @@ function RefLink({ kind, id, name, className = "" }: CardRef & { className?: str
     : <button type="button" className={`dbt-link dbt-link-${kind} ${className}`} title={REF_TITLE[kind]} onClick={() => open({ kind, id, name })}>{name}</button>;
   return kind === "item" || kind === "quest" || kind === "title" || kind === "recipe" ? <span className="side-name">{link}<SideBadge kind={kind} id={id} /></span> : link;
 }
-const REF_TITLE: Record<CardRef["kind"], string> = { item: "Открыть предмет", quest: "Открыть задание", title: "Открыть титул", recipe: "Открыть рецепт", npc: "Открыть во вкладке NPC", zone: "Открыть на карте" };
+const REF_TITLE: Record<CardRef["kind"], string> = { item: "Открыть предмет", quest: "Открыть задание", title: "Открыть титул", recipe: "Открыть рецепт", npc: "Открыть во вкладке NPC", zone: "Открыть на карте", gear: "Надеть в калькуляторе экипировки" };
 const GUIDE_KIND: Record<string, CardRef["kind"]> = { npcs: "npc", items: "item", zones: "zone" };
 const itemLink = (id: number) => `[item:${id};ver2;;;]`;
 

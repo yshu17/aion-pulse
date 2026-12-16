@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { BETA, LIVE_TABS, TOP, isBeta, menuOf, tabLabel } from "./tabs";
+import { ALPHA, BETA, LIVE_TABS, TOP, isBeta, menuOf, tabLabel } from "./tabs";
 
 describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
   it("are two groups: places and two menus (the guides tab was removed 09.12); NPC is a tab of its own beside the map", () => {
     expect(TOP.map((group) => group.map((tab) => tab.label))).toEqual([
-      ["Чат", "Карта", "NPC", "Расписание"],
+      ["Чат", "Карта", "NPC", "Расписание", "DropList"],
       ["Калькуляторы", "База данных"],
     ]);
   });
@@ -36,7 +36,8 @@ describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
   });
 
   it("have screens only for the chat, the map, the NPCs and the schedule", () => {
-    expect(LIVE_TABS).toEqual(["Чат", "Карта", "NPC", "Расписание", "calc:Экипировка", "calc:Стигмы"]);
+    expect(LIVE_TABS).toEqual(["Чат", "Карта", "NPC", "Расписание", "DropList", "calc:Экипировка", "calc:Стигмы"]);
+    expect([...ALPHA]).toEqual(["DropList"]); // marked «alpha», not «beta»
   });
 
   it("mark the database and the two calculators as beta, and nothing else", () => {

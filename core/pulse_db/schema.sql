@@ -169,6 +169,31 @@ CREATE TABLE vendor_item (
 CREATE INDEX vendor_item_npc ON vendor_item (npc_id);
 CREATE INDEX vendor_item_item ON vendor_item (item_id);
 
+-- the client's own price and class levels of an item (an addition to schema 9, a database may lack it; core/pulse_db/prices.py): one base price, the Abyss / coin costs,
+-- and for each class the character level it may use the item from (0: it may not)
+CREATE TABLE item_price (
+  item_id INTEGER PRIMARY KEY,
+  price INTEGER NOT NULL,          -- kinah; the merchant buys back at half
+  unit INTEGER NOT NULL,           -- the pack size the price is for (0: one)
+  abyss_point INTEGER NOT NULL,    -- Abyss points
+  abyss_item INTEGER,              -- item id of the medal paid with the points (NULL: none)
+  abyss_count INTEGER NOT NULL,
+  extra_item INTEGER,              -- item id of the coin paid instead of kinah (NULL: none)
+  extra_count INTEGER NOT NULL,
+  quality INTEGER NOT NULL,        -- 0 common … 5 mythic
+  classes TEXT NOT NULL,           -- eight levels joined by commas: fighter, knight, assassin, ranger, wizard, elementalist, chanter, cleric
+  book INTEGER NOT NULL            -- 1: a skill book
+);
+
+-- the goods a merchant sells at a price rate of its own, in thousandths: 60000 is 60 times item_price.price
+-- (an addition to schema 9, a database may lack it)
+CREATE TABLE npc_price_rate (
+  npc_id TEXT NOT NULL,
+  item_id INTEGER NOT NULL,
+  rate INTEGER NOT NULL,
+  PRIMARY KEY (npc_id, item_id)
+);
+
 -- stage 5 (map:45): the client's catalog export (client_extract/fresh_catalog/catalog.sqlite, core/pulse_db/catalog.py)
 
 -- the titles of the client (client_titles)

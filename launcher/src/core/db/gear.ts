@@ -18,6 +18,12 @@ export const SLOT_FITS: Record<SlotKey, string[]> = {
   belt: ["belt"], wing: ["wing"],
 };
 
+/** The doll slot an item goes to: the first free one it fits (a ring has two), else the first it fits; null: it fits none. */
+export function slotFor(item: GearItem, used: Partial<Record<SlotKey, unknown>>): SlotKey | null {
+  const fits = (Object.keys(SLOT_FITS) as SlotKey[]).filter((slot) => SLOT_FITS[slot].includes(item.slot));
+  return fits.find((slot) => !used[slot]) ?? fits[0] ?? null;
+}
+
 export interface ChoiceOptions {
   cls?: string;          // only what this class may wear
   levelMin?: number;

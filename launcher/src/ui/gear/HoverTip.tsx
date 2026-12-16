@@ -16,6 +16,7 @@ import { hideTip, showTip, tipOutside } from "../tipLink";
 import { CardBody, StoneUi, useSpec, type StoneCard } from "../ItemCard";
 import { Icon } from "../Icon";
 import { SkillText } from "../SkillText";
+import "./gear.css"; // the box is styled here, not by the calculator: «NPC» shows it too, before the calculator was ever opened
 
 export interface TipInfo {
   name: string; kind: string; icon: string | null; lines: string[];
@@ -35,6 +36,7 @@ export function useHoverTip(all: All | null) {
   const due = useRef<number | undefined>(undefined);
   const ready = useRef(false); // the rest is over: the box may show
   const point = useRef<[number, number]>([0, 0]);
+  const anchor = useRef<HTMLElement | null>(null); // the element under the pointer: only a scroll that moves it hides the box
   const boxRef = useRef<HTMLDivElement>(null);
   const texts = useRef(new Map<string, string | null>());
   const items = useRef(new Map<string, string | null>());
@@ -84,9 +86,11 @@ export function useHoverTip(all: All | null) {
       }).catch(() => {});
     }
     const gone = () => { window.clearTimeout(timer.current); window.clearTimeout(due.current); ready.current = false; setInfo(null); };
-    window.addEventListener("scroll", gone, true); // a scrolled list moves the element away from the pointer
+    // a scrolled list moves the element away from the pointer; another one (the hidden chat taking a line) does not
+    const scrolled = (e: Event) => { const at = anchor.current, by = e.target; if (!at || !(by instanceof Node) || by.contains(at)) gone(); };
+    window.addEventListener("scroll", scrolled, true);
     window.addEventListener("pointerdown", gone, true);
-    return () => { grow?.disconnect(); change?.disconnect(); window.removeEventListener("scroll", gone, true); window.removeEventListener("pointerdown", gone, true); };
+    return () => { grow?.disconnect(); change?.disconnect(); window.removeEventListener("scroll", scrolled, true); window.removeEventListener("pointerdown", gone, true); };
   }, [info, place]);
   useEffect(() => {
     if (info || !tipOutside) return;
@@ -119,10 +123,11 @@ export function useHoverTip(all: All | null) {
   const hide = useCallback(() => { window.clearTimeout(timer.current); window.clearTimeout(due.current); ready.current = false; setInfo(null); }, []);
 
   const bind = (tip: TipInfo) => ({
-    onMouseEnter: (e: MouseEvent<HTMLElement>) => { point.current = [e.clientX, e.clientY]; show(tip); },
+    onMouseEnter: (e: MouseEvent<HTMLElement>) => { anchor.current = e.currentTarget; point.current = [e.clientX, e.clientY]; show(tip); },
     onMouseMove: (e: MouseEvent<HTMLElement>) => { point.current = [e.clientX, e.clientY]; if (!tipOutside) place(); },
     onMouseLeave: hide,
     onFocus: (e: FocusEvent<HTMLElement>) => { // the keyboard: by the element's corner
+      anchor.current = e.currentTarget;
       const r = e.currentTarget.getBoundingClientRect();
       point.current = [r.right, r.top];
       show(tip);

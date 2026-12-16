@@ -74,7 +74,9 @@ export async function search(all: All, options: SearchOptions = {}): Promise<[Ro
     clauses.push("n.rank = ?");
     params.push(rank);
   }
-  if (role) {
+  if (role === "ap_merchant") {
+    clauses.push("(n.id IN (SELECT npc_id FROM npc_stock WHERE trade_mode = 'Очки Бездны') OR n.id IN (SELECT npc_id FROM vendor_item WHERE kind = 'abyss_trade_info'))");
+  } else if (role) {
     clauses.push("n.role = ?");
     params.push(role);
   }
@@ -131,6 +133,7 @@ export async function detail(all: All, npcId: string): Promise<Row | null> {
     pointsOf(all, row.id),
   ]);
   if (!stock.length) stock.push(...await clientStock(all, row.id));
+  const [sales, rates] = await Promise.all([saleOf(all, stock.map((s) => Number(s.item_id))), ratesOf(all, row.id)]);
   const byId = new Map(items.map((item) => [Number(item.id), item]));
   const asDrop = (id: number) => {
     const d = byId.get(id) ?? { id, name: "", rarity: "", icon: "", catalog_icon: "", missing: true };
@@ -142,11 +145,42 @@ export async function detail(all: All, npcId: string): Promise<Row | null> {
     id: row.id, name: row.name, internal_name: row.internal_name ?? "", category: row.category ?? "", role: row.role ?? "",
     title: row.title ?? "", description: row.description ?? "", race: row.race ?? "", faction: row.faction ?? "", kind: row.kind ?? "",
     rank: row.rank ?? "", level: row.level ?? "", hp_bar: row.hp_bar, icon_asset: row.icon ?? "",
-    stock: stock.map((s) => ({ item_id: s.item_id, name: s.name, rarity: s.rarity, level: s.level, icon_asset: s.icon, catalog_icon: s.catalog_icon, group: s.grp, trade_mode: s.trade_mode, in_db: Boolean(s.in_db) })),
+    stock: stock.map((s) => ({ item_id: s.item_id, name: s.name, rarity: s.rarity, level: s.level, icon_asset: s.icon, catalog_icon: s.catalog_icon, group: s.grp, trade_mode: s.trade_mode, in_db: Boolean(s.in_db), sale: sales.has(Number(s.item_id)) ? { ...sales.get(Number(s.item_id))!, rate: rates.get(Number(s.item_id)) ?? 1000 } : null })),
     drops: dropIds.map(asDrop),
     world_drops: worldIds.map(asDrop),
     points: points.map((p) => ({ map_id: p.map_id, gx: p.x, gy: p.y, gz: p.z, source: p.source })),
   };
+}
+
+/** What the client says an item costs and who may use it (table item_price): one base price, Abyss / coin costs, the level of each class. */
+export interface Sale {
+  price: number; unit: number; ap: number; abyssName: string; abyssCount: number; extraName: string; extraCount: number;
+  quality: number; classes: number[]; book: boolean; itemLevel: number;
+  rate: number; // the merchant's own price rate in thousandths (table npc_price_rate), 1000: none
+  wear: boolean; // the gear calculator knows the item (gear_item): «В экипировку» works
+}
+
+/** The goods this merchant sells at a price rate of its own; an addition to schema 9, a database may lack the table. */
+async function ratesOf(all: All, npcId: string): Promise<Map<number, number>> {
+  if (!(await all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'npc_price_rate'")).length) return new Map();
+  return new Map((await all("SELECT item_id, rate FROM npc_price_rate WHERE npc_id = ?", [npcId])).map((r) => [Number(r.item_id), Number(r.rate)]));
+}
+
+async function saleOf(all: All, ids: number[]): Promise<Map<number, Sale>> {
+  const found = new Map<number, Sale>();
+  if (!ids.length) return found;
+  // the table is an addition to schema 9: a database packed before it has none, and its goods are shown without prices
+  if (!(await all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'item_price'")).length) return found;
+  const rows = await all(
+    "SELECT p.*, i.level AS item_level, EXISTS (SELECT 1 FROM gear_item g WHERE g.id = p.item_id) AS wear, a.name AS abyss_name, e.name AS extra_name FROM item_price p LEFT JOIN item i ON i.id = p.item_id "
+    + "LEFT JOIN item a ON a.id = p.abyss_item LEFT JOIN item e ON e.id = p.extra_item WHERE p.item_id IN (SELECT value FROM json_each(?))",
+    [JSON.stringify([...new Set(ids)])]);
+  for (const r of rows) {
+    found.set(Number(r.item_id), { price: Number(r.price), unit: Number(r.unit), ap: Number(r.abyss_point), abyssName: String(r.abyss_name ?? ""),
+      abyssCount: Number(r.abyss_count), extraName: String(r.extra_name ?? ""), extraCount: Number(r.extra_count), quality: Number(r.quality),
+      rate: 1000, classes: String(r.classes).split(",").map(Number), book: Number(r.book) === 1, itemLevel: Number(r.item_level ?? 0), wear: Number(r.wear) === 1 });
+  }
+  return found;
 }
 
 const TRADE: Record<string, string> = {

@@ -102,7 +102,7 @@ const ROLES: Record<string, string> = {
 export const GROUP_CHIPS: [string, string][] = [["Все", ""], ["Монстры", "monster"], ["NPC", "npc"]];
 /** The role filter: the services an NPC has in the data (pulse.db's role). */
 export const ROLE_CHIPS: [string, string][] = [
-  ["Все", ""], ["Торговец", "merchant"], ["Телепорт", "teleport"], ["Склад", "warehouse"], ["Кибелиск", "bindstone"],
+  ["Все", ""], ["Торговец", "merchant"], ["Торговец за ОБ", "ap_merchant"], ["Телепорт", "teleport"], ["Склад", "warehouse"], ["Кибелиск", "bindstone"],
   ["Лавочник", "vendor"], ["Мастер стигм", "stigma_master"], ["Почта", "postbox"],
 ];
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { gearChoices, gearGroups, gearItem, gearSets, gearStones, skillText } from "./gear";
+import { slotFor, gearChoices, gearGroups, gearItem, gearSets, gearStones, skillText } from "./gear";
 import type { All } from "./npcPoints";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
@@ -66,5 +66,16 @@ describe("a skill's text by name", () => {
     expect(await skillText(all, "Усиление I")).toBe("Увеличивает силу.");
     expect(await skillText(all, "Гнев I")).toBe("Атака +… на … сек."); // the description cleaned as the «База данных» card does
     expect(await skillText(all, "Нет такого")).toBeNull();
+  });
+});
+
+describe("slotFor", () => {
+  const ring = { slot: "ring" } as any, sword = { slot: "main_or_sub" } as any;
+  it("takes the first free slot the item fits, else the first it fits, else none", () => {
+    expect(slotFor(ring, {})).toBe("ring1");
+    expect(slotFor(ring, { ring1: {} })).toBe("ring2");
+    expect(slotFor(ring, { ring1: {}, ring2: {} })).toBe("ring1");
+    expect(slotFor(sword, { main: {} })).toBe("sub");
+    expect(slotFor({ slot: "unknown" } as any, {})).toBeNull();
   });
 });

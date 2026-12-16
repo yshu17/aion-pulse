@@ -45,6 +45,7 @@ const MapTab = lazy(() => import("./map/MapTab").then((m) => ({ default: memo(m.
 const BestiaryTab = lazy(() => import("./bestiary/BestiaryTab").then((m) => ({ default: memo(m.BestiaryTab) })));
 const DbTab = lazy(() => import("./db/DbTab").then((m) => ({ default: memo(m.DbTab) })));
 const GearTab = lazy(() => import("./gear/GearTab").then((m) => ({ default: memo(m.GearTab) })));
+const DropListTab = lazy(() => import("./droplist/DropListTab").then((m) => ({ default: memo(m.DropListTab) })));
 const StigmaTab = lazy(() => import("./stigma/StigmaTab").then((m) => ({ default: memo(m.StigmaTab) })));
 
 /** One tab's place: all the opened tabs lie one on another, only the chosen one is seen (a hidden one keeps its size and scroll). */
@@ -191,7 +192,9 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
   // a name in a card of «База данных» opens where it lives: an NPC in «NPC», a zone on the map, an item, a quest or a title in its section
   const [npcTarget, setNpcTarget] = useState<{ id: string; name: string; n: number; view?: "stock" } | null>(null);
   const [dbTarget, setDbTarget] = useState<(CardRef & { n: number; section: string }) | null>(null);
+  const [gearTarget, setGearTarget] = useState<{ id: number; n: number } | null>(null); // an item a card puts on the doll
   const openRef = useCallback((ref: CardRef) => {
+    if (ref.kind === "gear") { setGearTarget((old) => ({ id: Number(ref.id), n: (old?.n ?? 0) + 1 })); go("calc:Экипировка"); return; }
     if (ref.kind === "zone") { openMap({ type: "zone", map_id: ref.id }); return; }
     if (ref.kind === "npc") { setNpcTarget((old) => ({ id: ref.id, name: ref.name, n: (old?.n ?? 0) + 1, view: ref.view })); go("NPC"); return; }
     const section = `db:${{ item: "Предметы", quest: "Задания", title: "Титулы", recipe: "Рецепты" }[ref.kind]}`;
@@ -338,6 +341,13 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
           </OpenMap.Provider>
         </Pane>
       )}
+      {alive("DropList") && (
+        <Pane on={!blocked && tab === "DropList"}>
+          <OpenMap.Provider value={openMap}>
+            <OpenRef.Provider value={openRef}><DropListTab /></OpenRef.Provider>
+          </OpenMap.Provider>
+        </Pane>
+      )}
       {alive("Расписание") && <Pane on={!blocked && tab === "Расписание"}><ScheduleTab schedule={schedule} /></Pane>}
       {dbSections.map((section) => (
         <Pane key={section} on={!blocked && tab === section}>
@@ -348,7 +358,7 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
           </OpenMap.Provider>
         </Pane>
       ))}
-      {alive("calc:Экипировка") && <Pane on={!blocked && tab === "calc:Экипировка"}><OpenRef.Provider value={openRef}><GearTab /></OpenRef.Provider></Pane>}
+      {alive("calc:Экипировка") && <Pane on={!blocked && tab === "calc:Экипировка"}><OpenRef.Provider value={openRef}><GearTab target={gearTarget} /></OpenRef.Provider></Pane>}
       {alive("calc:Стигмы") && <Pane on={!blocked && tab === "calc:Стигмы"}><OpenRef.Provider value={openRef}><StigmaTab /></OpenRef.Provider></Pane>}
       {!blocked && !LIVE_TABS.includes(tab) && !tab.startsWith("db:") && <main key={tab} className="soon"><p>Раздел «{tabLabel(tab)}» будет следующим.</p></main>}
       </div>

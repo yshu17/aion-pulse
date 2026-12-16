@@ -458,6 +458,8 @@ mark { background: rgba(255, 140, 26, .25); color: inherit; border-radius: 3px; 
 .beta { display: inline-block; flex: none; align-self: flex-start; margin: -1px 0 0 5px; padding: 1px 5px 2px; border-radius: 999px; border: 1px solid #a75b21;
   background: var(--accent-subtle); color: #ffae65; font-size: 9px; font-weight: 700; line-height: 1.1; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; cursor: help; }
 .tab-sub + .beta { margin-left: 6px; }
+.beta.alpha { border-color: #7a4bb0; background: #2a1d3a; color: #d2a8ff; } /* «alpha»: one step before «beta», its own colour */
+.tab:has(> .alpha) { display: inline-flex; align-items: center; gap: 6px; } /* as .menu-tab: the mark's align-self raises it only in a flex tab */
 .tab-menu-name { display: inline-flex; align-items: center; }
 .top .btn.back { margin-right: 6px; flex: none; }
 .top .btn.back:disabled { opacity: .35; cursor: default; }

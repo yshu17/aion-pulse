@@ -18,7 +18,7 @@ CORE_GROUPS = {  # the data builders only: the running program is TypeScript (la
     "map": ["zones"],
     "items": ["specs", "catalog"],
     "game_data": ["tables", "layout", "sections", "build", "store"],
-    "pulse_db": ["build", "catalog", "quest_steps", "aidb_quests", "aidb_skills", "aiondb_legacy", "gear", "pack", "client_spec", "gear_spec", "skill_text"],
+    "pulse_db": ["build", "catalog", "quest_steps", "aidb_quests", "aidb_skills", "aiondb_legacy", "gear", "pack", "client_spec", "gear_spec", "skill_text", "prices"],
 }
 FORBIDDEN_TOP = {"tkinter", "PIL", "ctypes", "winsound", "winreg", "watcher"}
 

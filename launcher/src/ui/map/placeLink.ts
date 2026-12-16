@@ -25,9 +25,9 @@ export type MapTarget = ({ type: "place" } & ChatPlace) | { type: "npc"; npc: st
 
 /**
  * A thing a card names, opened where it lives: an item, a quest or a title in «База данных», an NPC in «NPC», a zone on «Карта».
- * `view` «stock» opens an NPC's card on its goods («Товары»).
+ * «gear» puts an item on the doll of «Экипировка». `view` «stock» opens an NPC's card on its goods («Товары»).
  */
-export interface CardRef { kind: "item" | "quest" | "title" | "recipe" | "npc" | "zone"; id: string; name: string; view?: "stock" }
+export interface CardRef { kind: "item" | "quest" | "title" | "recipe" | "npc" | "zone" | "gear"; id: string; name: string; view?: "stock" }
 export const OpenRef = createContext<((ref: CardRef) => void) | null>(null);
 export const useOpenRef = () => useContext(OpenRef);
 

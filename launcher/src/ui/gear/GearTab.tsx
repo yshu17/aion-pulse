@@ -11,7 +11,7 @@ import { addSet, emptyBuild, fuseInto, KEY, MAX_SETS, readBuild, removeSet, with
 import { buffAt, calcStats, canEnchant, canStone, stoneSlots, display, isPercentStat, isTwoHanded, passiveSkills, scrollAt, titleLines, type ActiveSkill, type BaseRow, type Equipped, type GearItem, type GearSet,
   type ScrollData, type SlotKey, type StatMap, type Stone } from "../../core/gear/engine";
 import { CLASSES, PANEL, SLOT_NAME, groupName, statName } from "../../core/gear/labels";
-import { gearChoices, gearGroups, gearItem, gearSets, gearStones, gearTitles } from "../../core/db/gear";
+import { gearChoices, gearGroups, gearItem, gearSets, gearStones, gearTitles, slotFor } from "../../core/db/gear";
 import { effectLines } from "../../core/gear/tips";
 import { canFuse, fusionAdds, fusionGain } from "../../core/gear/fusion";
 import { applySet, planSet, type SetPlan } from "../../core/gear/wearSet";
@@ -70,7 +70,8 @@ function equipped(slots: SavedBuild["sets"][number]["slots"], items: Map<number,
   return out;
 }
 
-export function GearTab() {
+/** `target`: an item another tab asks to put on the doll (the «В экипировку» of a merchant's goods); `n` counts the asks. */
+export function GearTab({ target = null }: { target?: { id: number; n: number } | null }) {
   const [all, setAll] = useState<All | null | undefined>(undefined);
   const [build, setBuild] = useState<SavedBuild>(() => { const b = load(); return { ...b, level: gearLevels(currentServer, b.level).level }; });
   const [items, setItems] = useState<Map<number, GearItem>>(new Map());
@@ -130,6 +131,12 @@ export function GearTab() {
     setSelected(slot);
     setPicking(null);
   };
+  const wanted = useRef(0);
+  useEffect(() => { // «В экипировку» of another tab: the item goes to the first free slot it fits, and that slot is shown
+    if (!all || !target || wanted.current === target.n) return;
+    wanted.current = target.n;
+    gearItem(all, target.id).then((item) => { const slot = item && slotFor(item, active.slots); if (item && slot) put(slot, item); });
+  }, [all, target]); // eslint-disable-line react-hooks/exhaustive-deps
   const swapHands = () => {
     const next = swapWeapons(active.slots, items);
     if (next) change((s) => ({ ...s, slots: next }));

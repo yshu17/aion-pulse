@@ -6,7 +6,7 @@
 // core/bestiary/card.ts and view.ts.
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { dropsNote, filterDrops, filterStock, overviewText, placeCounts, RARITY, SORTS, stockNote, type Detail } from "../../core/bestiary/card";
+import { dropsNote, filterDrops, overviewText, placeCounts, RARITY, SORTS, type Detail } from "../../core/bestiary/card";
 import { FACTIONS, statText } from "../../core/bestiary/labels";
 import type { Row } from "../../core/bestiary/store";
 import { filterNpcQuests, type NpcQuest, type QuestRole } from "../../core/db/npcQuests";
@@ -24,6 +24,7 @@ import "./bestiary.css";
 import { RowsSkeleton } from "../Skeleton";
 import { SideBadge } from "../SideBadge";
 import { Icon } from "../Icon";
+import { Stock } from "./Stock";
 import { QuestIcon } from "../db/QuestIcon";
 import { shortAmount } from "../../core/db/questRewards";
 
@@ -302,7 +303,7 @@ const Card = memo(function Card({ client, detail, ask = null }: { client: Bestia
         ))}
       </m.div>
       {tab === "places" ? <Places client={client} detail={detail} zone={zone} onZone={setZone} />
-        : tab === "quests" ? <Quests key={String(detail.id)} quests={quests} /> : <Goods key={tab} detail={detail} kind={tab} />}
+        : tab === "quests" ? <Quests key={String(detail.id)} quests={quests} /> : tab === "stock" ? <Stock key={String(detail.id)} detail={detail} /> : <Goods key={tab} detail={detail} kind={tab} />}
 
       <m.div className="bst-foot" {...reveal(6)}>
         <span className="bst-note">{detail.kb_status === "loaded" ? "Данные базы знаний и файлы клиента" : "Данные клиента; профиля из базы знаний нет"}</span>
@@ -330,31 +331,28 @@ function HpBar({ detail }: { detail: Detail }) {
   );
 }
 
-/** The NPC's drops («Добыча», «Мировой дроп») or goods («Товары») with the search box and a note under; an item with a record opens in «База данных». */
-function Goods({ detail, kind }: { detail: Detail; kind: "drops" | "world" | "stock" }) {
+/** The NPC's drops («Добыча», «Мировой дроп») with the search box and a note under; an item with a record opens in «База данных». */
+function Goods({ detail, kind }: { detail: Detail; kind: "drops" | "world" }) {
   const open = useOpenRef();
   const [q, setQ] = useState(() => "");
-  const sells = kind === "stock";
   const source = kind === "world" ? { ...detail, drops: detail.world_drops ?? [] } : detail;
-  const list = sells ? filterStock(detail, q) : filterDrops(source, q);
-  const total = ((sells ? detail.stock : source.drops) ?? []).length;
-  const note = sells ? stockNote(list.length, total)
-    : kind === "world" ? `Показано ${list.length} из ${total}. Общий список сайта: те же предметы падают и с других монстров.` : dropsNote(list.length, detail);
+  const list = filterDrops(source, q);
+  const total = (source.drops ?? []).length;
+  const note = kind === "world" ? `Показано ${list.length} из ${total}. Общий список сайта: те же предметы падают и с других монстров.` : dropsNote(list.length, detail);
   return (
     <div className="bst-panel" role="tabpanel">
       <div className="bst-search small">
         <IconSearch />
-        <input className="field" placeholder={sells ? "Поиск по товарам в ассортименте…" : "Поиск по добыче…"} value={q}
-          aria-label={sells ? "Поиск по товарам" : "Поиск по добыче"} onChange={(e) => setQ(e.target.value)} />
+        <input className="field" placeholder="Поиск по добыче…" value={q} aria-label="Поиск по добыче" onChange={(e) => setQ(e.target.value)} />
       </div>
       <ul className="bst-goods">
         {list.slice(0, GOODS_SHOWN).map(([i, item], at) => (
           <m.li key={i} className={`bst-good ${rarityClass(item.rarity)}${open && item.in_db ? " link" : ""}`} {...row(at, 8)}>
             {open && item.in_db
               ? <button type="button" className="bst-good-go" title="Открыть в базе данных" onClick={() => open({ kind: "item", id: String(item.item_id), name: item.name })}>
-                  <GoodBody item={item} sells={sells} />
+                  <GoodBody item={item} />
                 </button>
-              : <GoodBody item={item} sells={sells} />}
+              : <GoodBody item={item} />}
           </m.li>
         ))}
       </ul>
@@ -413,13 +411,13 @@ function Quests({ quests }: { quests: NpcQuest[] }) {
 }
 
 /** A good or a drop: its picture, name and a line under. */
-function GoodBody({ item, sells }: { item: Detail; sells: boolean }) {
+function GoodBody({ item }: { item: Detail }) {
   return (
     <>
       <Pic path={item.icon_asset ?? item.icon} game={item.catalog_icon} className="bst-good-pic" />
       <span className="bst-good-text">
         <b className="side-name"><span>{item.name}</span><SideBadge kind="item" id={item.item_id as string} /></b>
-        <span>{[item.group, sells ? item.trade_mode : RARITY[item.rarity as string]].filter(Boolean).join(" · ")}</span>
+        <span>{[item.group, RARITY[item.rarity as string]].filter(Boolean).join(" · ")}</span>
       </span>
     </>
   );

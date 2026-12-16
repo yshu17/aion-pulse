@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react
 
 import { sectionCounts } from "../core/db/sections";
 import { needsDb } from "../core/firstRun/firstRun";
-import { BETA, LIVE_TABS, TOP, isBeta, menuOf, tabLabel, type TopTab } from "../core/tabs";
+import { ALPHA, BETA, LIVE_TABS, TOP, isBeta, menuOf, tabLabel, type TopTab } from "../core/tabs";
 import { pulseDb } from "./db/pulseDb";
 import { Glide } from "./fx";
 import { IconCheck, IconChevron } from "./icons";
@@ -25,11 +25,16 @@ export function TopTabs({ tab, onPick, noDb = false, hidden = [] }: Props) {
           {group.filter((item) => !hidden.includes(item.id)).map((item) => item.menu
             ? <MenuTab key={item.id} item={item} tab={tab} onPick={onPick} />
             : <button key={item.id} role="tab" aria-selected={tab === item.id} className={`tab${tab === item.id ? " on" : ""}${needsDb(item.id) ? " needs-db" : ""}`}
-                onClick={() => onPick(item.id)}>{item.label}{tab === item.id && <Glide group="tab-line" className="tab-line" />}</button>)}
+                onClick={() => onPick(item.id)}>{item.label}{ALPHA.has(item.id) && <Alpha />}{tab === item.id && <Glide group="tab-line" className="tab-line" />}</button>)}
         </Fragment>
       ))}
     </nav>
   );
+}
+
+/** The «alpha» mark: the screen is being tried out, its data may be rough (DropList: chances of an open emulator). */
+function Alpha() {
+  return <span className="beta alpha" title="Альфа: раздел пробный, шансы взяты не из базы данных игры и могут кардинально отличаться от фактических">alpha</span>;
 }
 
 /** The small «beta» mark: the screen works, but is still being tested. */

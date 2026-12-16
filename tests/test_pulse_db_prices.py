@@ -1,0 +1,50 @@
+"""core/pulse_db/prices.py: the client's price and class levels of an item."""
+
+import sqlite3
+import zipfile
+from contextlib import closing
+
+from core.pulse_db.prices import put_prices, read_prices
+
+XML = """<?xml version="1.0"?><items>
+<client_item><id>1</id><name>medal_a</name><price>0</price><quality>common</quality></client_item>
+<client_item><id>2</id><name>sword_b</name><price>400</price><unit_sell_count>1</unit_sell_count><abyss_point>120</abyss_point>
+  <abyss_item>MEDAL_A</abyss_item><abyss_item_count>3</abyss_item_count><quality>epic</quality><fighter>30</fighter><knight>35</knight></client_item>
+<client_item><id>3</id><name>book_c</name><price>50</price><skill_to_learn>X</skill_to_learn><priest>9</priest><cleric>0</cleric><chanter>0</chanter></client_item>
+<client_item><id>2</id><name>sword_dup</name><price>1</price></client_item>
+</items>"""
+
+
+def test_reads_prices_costs_and_class_levels(tmp_path):
+    path = tmp_path / "items.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("client_items.xml", XML)
+    rows = {row[0]: row for row in read_prices(path)}
+    assert sorted(rows) == [1, 2, 3]  # the second record of an id is ignored
+    assert rows[2] == (2, 400, 1, 120, 1, 3, None, 0, 4, "30,35,0,0,0,0,0,0", 0)  # the medal is found by its internal name
+    assert rows[3][9] == "0,0,0,0,0,0,9,9" and rows[3][10] == 1  # «priest» only: both support classes, a skill book
+
+
+def test_puts_prices_into_an_existing_database_once(tmp_path):
+    path = tmp_path / "items.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("client_items.xml", XML)
+    db = tmp_path / "legacy.db"
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute("CREATE TABLE item (id INTEGER PRIMARY KEY)")
+        connection.execute("INSERT INTO item VALUES (2), (3)")
+    assert put_prices(db, path) is True
+    with closing(sqlite3.connect(db)) as connection:
+        assert [r[:2] for r in connection.execute("SELECT * FROM item_price ORDER BY item_id")] == [(2, 400), (3, 50)]
+    assert put_prices(db, path) is False  # the same rows: the file is not rewritten
+
+
+def test_puts_the_merchants_own_price_rates_into_a_database(tmp_path):
+    from core.pulse_db.prices import put_rates
+    tsv = tmp_path / "vendor_prices.tsv"
+    tsv.write_text("npc_id\titem_id\tsell_price_rate\n7\t2\t60000\n7\t3\t\n8\t2\t1500\n", encoding="utf-8")
+    db = tmp_path / "pulse.db"
+    assert put_rates(db, tsv) is True
+    with closing(sqlite3.connect(db)) as connection:
+        assert connection.execute("SELECT * FROM npc_price_rate ORDER BY npc_id").fetchall() == [("7", 2, 60000), ("8", 2, 1500)]
+    assert put_rates(db, tsv) is False

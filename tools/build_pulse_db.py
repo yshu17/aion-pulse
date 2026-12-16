@@ -37,11 +37,12 @@ def main(argv: list[str] | None = None) -> int:
                       quest_dir=ROOT / "client_extract" / "raw" / "Data" / "quest",
                       aidb_pages=ROOT / "downloads" / "aidb_quests" / "pages",
                       aidb_skills=ROOT / "downloads" / "aidb_skills" / "pages",
+                      item_prices=ROOT / "client_extract" / "bestiary" / "items.zip",
                       client_raw=ROOT / "client_extract" / "fresh_catalog" / "raw")
     report = build(sources, args.out)
     print(f"{args.out}: {report['npcs']} NPCs ({report['listed']} in the bestiary), {report['aliases']} map markers linked, "
           f"{report['points']} points, {report['items']} items ({report['catalog']} with a card), {report['drops']} drops, {report['stock']} goods, "
-          f"{report['quests']} quests, {report['recipes']} recipes, {report['vendor_items']} vendor items, "
+          f"{report['quests']} quests, {report['recipes']} recipes, {report['vendor_items']} vendor items, {report['prices']} prices, "
           f"{report['titles']} titles, {report['skills']} skills, {report['skill_books']} skill books, {report['stigmas']} stigmas, "
           f"{report['pets']} pets, {report['quest_steps']} quests with steps, {report['quest_guides']} guides, {report['gear_items']} gear items")
     print("sections:", ", ".join(f"{key} {count}" for key, count in report["sections"].items()))

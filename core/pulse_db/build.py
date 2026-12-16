@@ -37,6 +37,7 @@ from core.pulse_db.catalog import RULES, SECTIONS, read_client, section_entries
 from core.pulse_db.client_spec import client_spec, repaired_spec, resolve_text
 from core.pulse_db.gear import fill_categories, gear_rows
 from core.pulse_db.gear_spec import gear_spec
+from core.pulse_db.prices import read_prices
 from core.pulse_db.quest_steps import quest_steps
 
 SCHEMA_VERSION = 9
@@ -65,6 +66,7 @@ class Sources:
     quest_dir: Path | None = None   # client_extract/raw/Data/quest: quest_monster.csv, quest_script_monster.csv (the quests' steps)
     aidb_pages: Path | None = None  # downloads/aidb_quests/pages: <quest id>.html of aidb.ru (tools/fetch_aidb_quests.py)
     aidb_skills: Path | None = None  # downloads/aidb_skills/pages: <skill id>.html of aidb.ru (tools/fetch_aidb_skills.py)
+    item_prices: Path | None = None  # client_extract/bestiary/items.zip: the client's prices and class levels (core/pulse_db/prices.py)
     client_raw: Path | None = None  # client_extract/fresh_catalog/raw: client_setitem.xml and the string files (the gear sets)
 
 
@@ -542,6 +544,8 @@ def build(sources: Sources, out: Path) -> dict:
                    recipes)
     db.executemany("INSERT INTO recipe_part (recipe_id, ord, item_id, count) VALUES (?,?,?,?)", parts)
     db.executemany("INSERT INTO vendor_item (npc_id, item_id, kind) VALUES (?,?,?)", vendors)
+    prices = read_prices(sources.item_prices) if sources.item_prices and sources.item_prices.is_file() else []
+    db.executemany("INSERT INTO item_price VALUES (?,?,?,?,?,?,?,?,?,?,?)", prices)
     db.executemany("INSERT INTO npc_zone (npc_id, map_id, name) VALUES (?,?,?)", places["npc_zone"])
     db.executemany("INSERT INTO npc_region (npc_id, map_id, name) VALUES (?,?,?)", places["npc_region"])
     db.executemany("INSERT INTO npc_area (npc_id, map_id, area_id, point_count, center_x, center_y, names, polygon) "
@@ -614,5 +618,5 @@ def build(sources: Sources, out: Path) -> dict:
     return {"npcs": len(npcs), "aliases": len(aliases), "points": len(points.rows), "listed": sum(r["listed"] for r in npcs.values()),
             "drops": sum(len(v) for v in dropped_by.values()), "stock": len(stock), "items": len(items),
             "catalog": sum(r["catalog_ord"] is not None for r in items.values()), "quests": len(quests), "recipes": len(recipes),
-            "vendor_items": len(vendors), "titles": len(client["title"]), "skills": len(client["skill"]),
+            "vendor_items": len(vendors), "prices": len(prices), "titles": len(client["title"]), "skills": len(client["skill"]),
             "skill_books": len(client["skill_book"]), "stigmas": len(client["stigma"]), "pets": len(client["pet"]), "quest_steps": len(steps), "quest_guides": len(guide_rows), "gear_items": len(gear["item"]), "sections": sizes}

@@ -80,7 +80,7 @@ describe("the bestiary from pulse.db", () => {
     expect(card!.drops).toEqual([{ item_id: "1", name: "Сверкающие когти", rarity: "common", icon: "icon_item_claw.png", catalog_icon: "icon_item_claw", in_db: true }]);
     expect(card!.points.map((p: any) => [p.map_id, p.gx, p.gy, p.source])).toEqual([["220050000", 653.2, 1692.4, "map"], ["220050000", 1000, 1000, "bestiary"]]);
     const shop = await detail(all, "200");
-    expect(shop!.stock).toEqual([{ item_id: "9", name: "Зелье жизни", rarity: "common", level: "1", icon_asset: "client/potion.png", catalog_icon: "icon_potion", group: "Бакалея", trade_mode: "Покупка", in_db: true }]);
+    expect(shop!.stock).toEqual([{ item_id: "9", name: "Зелье жизни", rarity: "common", level: "1", icon_asset: "client/potion.png", catalog_icon: "icon_potion", group: "Бакалея", trade_mode: "Покупка", in_db: true, sale: null }]);
     expect((await detail(all, "300"))!.points.map((p: any) => p.map_id)).toEqual(["210050000"]); // the map's marker of its name
     expect(await detail(all, "nobody")).toBeNull();
   });
@@ -96,12 +96,51 @@ describe("the bestiary from pulse.db", () => {
     await all("INSERT INTO item (id, name, name_key, grade, level, icon) VALUES (5, 'Порошок', 'порошок', 'rare', 12, 'icon_dust')");
     await all("INSERT INTO vendor_item VALUES ('100', 5, 'trade_info'), ('100', 9, 'abyss_trade_info'), ('100', 404, 'trade_info')");
     expect((await detail(all, "100"))!.stock).toEqual([
-      { item_id: "5", name: "Порошок", rarity: "rare", level: 12, icon_asset: "", catalog_icon: "icon_dust", group: "Товары", trade_mode: null, in_db: true },
-      { item_id: "9", name: "Зелье жизни", rarity: null, level: null, icon_asset: "", catalog_icon: "icon_potion", group: "За очки Бездны", trade_mode: null, in_db: true },
+      { item_id: "5", name: "Порошок", rarity: "rare", level: 12, icon_asset: "", catalog_icon: "icon_dust", group: "Товары", trade_mode: null, in_db: true, sale: null },
+      { item_id: "9", name: "Зелье жизни", rarity: null, level: null, icon_asset: "", catalog_icon: "icon_potion", group: "За очки Бездны", trade_mode: null, in_db: true, sale: null },
     ]); // an item the base does not have is left out
     expect((await detail(all, "200"))!.stock.map((s: any) => s.name)).toEqual(["Зелье жизни"]); // the bestiary's goods stay first
     const [found] = await search(all, { text: "порошок" }); // a seller is found by such goods too
     expect(found.map((r) => [r.id, r.sold])).toEqual([["100", "Порошок"]]);
+  });
+
+  it("adds the client's price and class levels to a good (item_price), the medal and coin by name", async () => {
+    const all = sample();
+    await all("INSERT INTO item (id, name, name_key, level) VALUES (5, 'Порошок', 'порошок', 12), (6, 'Медаль', 'медаль', 1)");
+    await all("INSERT INTO item_price VALUES (5, 400, 0, 120, 6, 3, NULL, 0, 2, '9,9,0,0,0,0,9,0', 0)");
+    await all("INSERT INTO vendor_item VALUES ('100', 5, 'abyss_trade_info')");
+    expect((await detail(all, "100"))!.stock[0].sale).toEqual({ price: 400, unit: 0, ap: 120, abyssName: "Медаль", abyssCount: 3, extraName: "",
+      extraCount: 0, quality: 2, rate: 1000, classes: [9, 9, 0, 0, 0, 0, 9, 0], book: false, itemLevel: 12, wear: false });
+  });
+
+  it("gives a good the merchant's own price rate (npc_price_rate); no table or no row is the usual 1000", async () => {
+    const all = sample();
+    await all("INSERT INTO item (id, name, name_key) VALUES (5, 'Порошок', 'порошок')");
+    await all("INSERT INTO vendor_item VALUES ('100', 5, 'trade_info')");
+    await all("INSERT INTO item_price VALUES (5, 400, 0, 120, 6, 3, NULL, 0, 2, '9,9,0,0,0,0,9,0', 0)");
+    const first = async () => ((await detail(all, "100"))!.stock[0].sale as { rate: number }).rate;
+    expect(await first()).toBe(1000);
+    await all("INSERT INTO npc_price_rate VALUES ('100', 5, 60000)");
+    expect(await first()).toBe(60000);
+    await all("DROP TABLE npc_price_rate");
+    expect(await first()).toBe(1000);
+  });
+
+  it("the role «ap_merchant» keeps who sells for Abyss points, by the bestiary's goods or the client's lists", async () => {
+    const all = sample();
+    const found = async () => (await search(all, { role: "ap_merchant" }))[0].map((r) => r.id);
+    expect(await found()).toEqual([]);
+    await all("INSERT INTO npc_stock VALUES ('200', 1, '9', 'Зелье жизни', 'зелье жизни', 'common', '1', '', 'Оружие', 'Очки Бездны')");
+    expect(await found()).toEqual(["200"]);
+    await all("INSERT INTO item (id, name, name_key) VALUES (5, 'Порошок', 'порошок')");
+    await all("INSERT INTO vendor_item VALUES ('100', 5, 'abyss_trade_info')");
+    expect((await found()).sort()).toEqual(["100", "200"]);
+  });
+
+  it("gives the goods without prices from a database that has no item_price (packed before it)", async () => {
+    const all = sample();
+    await all("DROP TABLE item_price");
+    expect((await detail(all, "200"))!.stock.map((s: any) => [s.name, s.sale])).toEqual([["Зелье жизни", null]]);
   });
 
   it("gives the shared world drop apart from the NPC's own drops (Legacy)", async () => {

@@ -8,6 +8,7 @@
  *   menuOf(id) -> string|null   the menu a screen lies in, null for a plain tab
  *   LIVE_TABS                   the screens that exist; the others say «будет следующей»
  *   BETA                        the tabs and screens still being tested: a small «beta» mark is drawn beside their name
+ *   ALPHA                       the tabs that are only tried out (DropList): an «alpha» mark, the data may be rough
  */
 
 export interface Section { id: string; label: string }
@@ -17,7 +18,7 @@ export interface TopTab { id: string; label: string; menu?: MenuGroup[] }
 const sections = (prefix: string, labels: string[]): Section[] => labels.map((label) => ({ id: `${prefix}:${label}`, label }));
 
 export const TOP: TopTab[][] = [
-  [{ id: "Чат", label: "Чат" }, { id: "Карта", label: "Карта" }, { id: "NPC", label: "NPC" }, { id: "Расписание", label: "Расписание" }],
+  [{ id: "Чат", label: "Чат" }, { id: "Карта", label: "Карта" }, { id: "NPC", label: "NPC" }, { id: "Расписание", label: "Расписание" }, { id: "DropList", label: "DropList" }],
   [
     { id: "calc", label: "Калькуляторы", menu: [{ title: "", items: sections("calc", ["Экипировка", "Стигмы", "Крафт"]) }] },
     { id: "db", label: "База данных", menu: [
@@ -28,7 +29,10 @@ export const TOP: TopTab[][] = [
   ],
 ];
 
-export const LIVE_TABS = ["Чат", "Карта", "NPC", "Расписание", "calc:Экипировка", "calc:Стигмы"];
+export const LIVE_TABS = ["Чат", "Карта", "NPC", "Расписание", "DropList", "calc:Экипировка", "calc:Стигмы"];
+
+/** DropList (docs/concepts/droplist/DROPLIST-ALPHA.md): chances of an open emulator, not of the game. */
+export const ALPHA: ReadonlySet<string> = new Set(["DropList"]);
 
 /** «db» is the whole menu (every section of «База данных»), «calc:Экипировка» is one screen of «Калькуляторы». */
 export const BETA: ReadonlySet<string> = new Set(["db", "calc:Экипировка", "calc:Стигмы"]);

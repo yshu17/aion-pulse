@@ -10,6 +10,7 @@ import { onTipHide, onTipShow, type TipShow } from "./tipLink";
 import "./itemCard.css";
 import "./bestiary/bestiary.css";
 import "./gear/gear.css";
+import "./sideBadge.css"; // the card comes as ready HTML, without SideBadge.tsx and its styles: «Элы/Асмо/Все» need them here
 
 export function TipWindow() {
   const [tip, setTip] = useState<{ cls: string; html: string; n: number } | null>(null);
