@@ -12,7 +12,14 @@ import { entityCard, itemSkill, itemSources, linkParts, questCard, questKind, ty
 import { recipe as readRecipe, recipeExtra, recipeRowsUsing, type Recipe, type RecipeExtra } from "../../core/db/game";
 import { filterUsed, mergeSides, usedProfessions, type UsedRow } from "../../core/db/usedIn";
 import type { GatherSource } from "../../core/map/gathering";
-import { professionChips, PROFESSIONS, bandOptions, LEVEL_BANDS, levelBounds, SECTION_KEY, SKILL_CLASSES, sectionCounts, sectionGrades, sectionKinds, sectionPage, type LevelBand, type PageOptions, type SectionRow } from "../../core/db/sections";
+import { professionChips, PROFESSIONS, levelBounds, SECTION_KEY, SKILL_CLASSES, sectionCounts, sectionGrades, sectionKinds, sectionPage, specialCounts, type PageOptions, type SectionRow } from "../../core/db/sections";
+import { expireText, itemMarks, type ItemMarks } from "../../core/db/itemMarks";
+import { similarItems } from "../../core/db/similar";
+import { gearItem } from "../../core/db/gear";
+import { KEY as GEAR_KEY, readBuild } from "../../core/gear/build";
+import { wornFor, type Worn } from "../../core/gear/worn";
+import { SLOT_NAME } from "../../core/gear/labels";
+import { MoneyChip } from "../gear/Money";
 import { TOP } from "../../core/tabs";
 import { RARITY } from "../../core/bestiary/card";
 import { PickMenu } from "../bestiary/PickMenu";
@@ -89,11 +96,13 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
   const [level, setLevel] = useState(""); // the applied «from|to», a moment after typing or at Enter
   const [questType, setQuestType] = useState<"" | "gold" | "blue" | "darkblue" | "pink">("");
   const [race, setRace] = useState<"" | "light" | "dark" | "common">("");
-  const [band, setBand] = useState<LevelBand>(""); // items and quests: «Ниже 45 / Выше 45 / Все» (task 30), every level by default
   const [slot, setSlot] = useState(""); // armour: the part of the body
   const [cls, setCls] = useState(""); // skill books and stigmas: the class
   const [inDesc, setInDesc] = useState(false); // items: look for the text in the whole card too («крит» finds the items with crit), off by default (task 31)
   const [best, setBest] = useState(false); // skill books and stigmas: only the highest level of a skill
+  const [special, setSpecial] = useState<"" | "temp" | "pvp">(""); // items: «Особые» — temporary ones or those with PvP lines
+  const [specials, setSpecials] = useState<{ temp: number; pvp: number } | null>(null); // the menu's numbers; null: an older database
+  const [marks, setMarks] = useState<Map<number, ItemMarks>>(new Map()); // the rows' PvP / temporary marks and prices
   const [grades, setGrades] = useState<Set<string> | null>(null); // the grades the section has under the other filters
   const [sort, setSort] = useState(() => (NO_LEVEL.has(section) ? "name-asc" : "level-desc"));
   const [rows, setRows] = useState<SectionRow[]>([]);
@@ -124,19 +133,19 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
   useEffect(() => {
     if (!target) return;
     const text = target.kind === "title" ? target.name : target.id;
-    setGrade(""); setKind(""); clearLevel(); setQuestType(""); setRace(""); setSlot(""); setCls(""); setBest(false); setBand(""); setTicked([]);
+    setGrade(""); setKind(""); clearLevel(); setQuestType(""); setRace(""); setSlot(""); setCls(""); setBest(false); setSpecial(""); setTicked([]);
     setTyped(text); setQuery(text);
   }, [target?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const options = useMemo((): PageOptions => {
     const [from = "", to = ""] = level.split("|");
     const [by, dir] = sort.split("-");
-    const split = items || section === "quests" ? bandOptions(band) : {}; // only items and quests are split at level 45
     const skills = SKILL_SECTIONS.has(section);
-    return { query, inDesc: items && inDesc, grade: items ? grade : "", kind, ...levelBounds(from, to), ...split, sort: by as PageOptions["sort"], desc: dir === "desc",
+    return { query, inDesc: items && inDesc, grade: items ? grade : "", kind, ...levelBounds(from, to), sort: by as PageOptions["sort"], desc: dir === "desc",
       questType: section === "quests" && questType ? questType : undefined, race: section === "quests" && race ? race : undefined,
-      slot: section === "armour" && slot ? slot : undefined, cls: skills && cls ? cls : undefined, best: skills && best };
-  }, [query, inDesc, grade, kind, level, sort, items, band, section, questType, race, slot, cls, best]);
+      slot: section === "armour" && slot ? slot : undefined, cls: skills && cls ? cls : undefined, best: skills && best,
+      special: items && special ? special : undefined };
+  }, [query, inDesc, grade, kind, level, sort, items, section, questType, race, slot, cls, best, special]);
 
   const load = useCallback(async (offset: number) => {
     if (!all) return;
@@ -171,9 +180,24 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
     return () => { alive = false; };
   }, [all, section, options, items]);
 
+  useEffect(() => { // «Особые»: how many each choice leaves under the other filters
+    if (!all || !items) { setSpecials(null); return; }
+    let alive = true;
+    specialCounts(all, section, options).then((c) => alive && setSpecials(c)).catch(() => alive && setSpecials(null));
+    return () => { alive = false; };
+  }, [all, section, options, items]);
+  useEffect(() => { // the marks and prices of the rows not read yet
+    if (!all || !items) return;
+    const missing = rows.map((r) => r.id).filter((id) => !marks.has(id));
+    if (!missing.length) return;
+    let alive = true;
+    itemMarks(all, missing).then((got) => alive && setMarks((old) => new Map([...old, ...got]))).catch(() => undefined);
+    return () => { alive = false; };
+  }, [all, items, rows, marks]);
+
   const tick = (row: SectionRow) => setTicked((old) => old.some((r) => r.id === row.id)
     ? old.filter((r) => r.id !== row.id) : [...old, row].slice(-2)); // two at most: a third replaces the oldest
-  const reset = () => { setGrade(""); setKind(""); clearLevel(); setTyped(""); setQuestType(""); setRace(""); setSlot(""); setCls(""); setBest(false); setInDesc(false); setBand(""); };
+  const reset = () => { setGrade(""); setKind(""); clearLevel(); setTyped(""); setQuestType(""); setRace(""); setSlot(""); setCls(""); setBest(false); setInDesc(false); setSpecial(""); };
   const comparing = items && ticked.length === 2;
 
   return (
@@ -199,8 +223,14 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
         {section === "armour" && <PickMenu id="db-slot" label="Часть" text={slot ? SLOTS.find(([, v]) => v === slot)![0] : "Часть"} lit={!!slot} value={slot} onPick={setSlot} options={SLOTS} />}
         {SKILL_SECTIONS.has(section) && <PickMenu id="db-class" label="Класс" text={cls ? SKILL_CLASSES.find(([id]) => id === cls)![1] : "Класс"} lit={!!cls} value={cls} onPick={setCls}
           options={[["Все", ""], ...SKILL_CLASSES.map(([id, name]): [string, string] => [name, id])]} />}
-        {items && <button type="button" className={`dbt-chip${inDesc ? " on" : ""}`} aria-pressed={inDesc} onClick={() => setInDesc((v) => !v)}
-          title="Искать текст не только в названии, но и в описании предмета">Искать в описании</button>}
+        {items && specials && <>
+          <button type="button" className={`bst-flt${special === "temp" ? " lit" : ""}`} aria-pressed={special === "temp"}
+            onClick={() => setSpecial(special === "temp" ? "" : "temp")} title="Только временные предметы (со сроком)">
+            Временные <small>{specials.temp.toLocaleString("ru-RU")}</small></button>
+          <button type="button" className={`bst-flt${special === "pvp" ? " lit" : ""}`} aria-pressed={special === "pvp"}
+            onClick={() => setSpecial(special === "pvp" ? "" : "pvp")} title="Только предметы с атакой или защитой в PvP">
+            PvP <small>{specials.pvp.toLocaleString("ru-RU")}</small></button>
+        </>}
         {SKILL_SECTIONS.has(section) && <button type="button" className={`dbt-chip${best ? " on" : ""}`} aria-pressed={best} onClick={() => setBest((v) => !v)}>Только высший уровень</button>}
         {!NO_LEVEL.has(section) && <span className={`dbt-range${levelNow ? " lit" : ""}`} role="group" aria-label="Уровень от и до">
           <label htmlFor="db-lv-from">Ур.</label>
@@ -214,11 +244,13 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
           options={[["Все", ""], ["Миссии (золотой)", "gold"], ["Задания (голубой)", "blue"], ["Важные (тёмно-синий)", "darkblue"], ["Сезонные (розовый)", "pink"]]} />}
         {section === "quests" && <PickMenu id="db-race" label="Раса" text={{ "": "Раса", light: "Элийцы", dark: "Асмодиане", common: "Общие" }[race]} lit={!!race} value={race} onPick={(v) => setRace(v as typeof race)}
           options={[["Все", ""], ["Элийцы", "light"], ["Асмодиане", "dark"], ["Общие", "common"]]} />}
-        {(items || section === "quests") && <PickMenu id="db-band" label="Уровни" text={LEVEL_BANDS.find(([, v]) => v === band)![0]} lit={!!band} value={band}
-          onPick={(v) => setBand(v as LevelBand)} options={LEVEL_BANDS} />}
         {kinds.length > 1 && section !== "quests" && section !== "recipes" && <PickMenu id="db-kind" label={section === "armour" ? "Тип брони" : "Тип"} text={kind ? PROFESSION[kind] ?? kind : section === "armour" ? "Тип брони" : "Тип"} lit={!!kind} value={kind} onPick={setKind}
           options={[["Все", ""], ...kinds.slice(0, 40).map(([k, n]): [string, string] => [`${PROFESSION[k] ?? k} · ${n.toLocaleString("ru-RU")}`, k])]} />}
-        {(grade || kind || levelNow || typed || questType || race || slot || cls || best || inDesc || band) && <button type="button" className="bst-reset" onClick={reset}><IconReset />Сбросить</button>}
+        {items && <><span className="spacer" />
+          <label className="check dbt-check" title="Искать текст не только в названии, но и в описании предмета">
+            <input type="checkbox" checked={inDesc} onChange={(e) => setInDesc(e.target.checked)} /><span className="box" /><span>Искать в описании</span>
+          </label></>}
+        {(grade || kind || levelNow || typed || questType || race || slot || cls || best || inDesc || special) && <button type="button" className="bst-reset" onClick={reset}><IconReset />Сбросить</button>}
       </div>
       {section === "recipes" && <div className="dbt-profs" role="group" aria-label="Профессия">
         <button type="button" className={`dbt-sec${kind ? "" : " on"}`} aria-pressed={!kind} onClick={() => setKind("")}>Все</button>
@@ -257,7 +289,8 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
                     {row.icon.startsWith("quest:") ? <QuestIcon mark={markOf(row.icon)} size={ROW_ICON} /> : row.icon ? <Icon name={row.icon} size={ROW_ICON} /> : <span className="icon blank dbt-noicon" />}
                     <span className="dbt-row-text">
                       <b className={`side-name${row.grade ? ` g-${row.grade}` : ""}`}><span onMouseEnter={fullName}>{row.name || `ID ${row.id}`}</span>{section !== "pets" && <SideBadge kind={items ? "item" : ENTITY[section] as "quest"} id={row.id} />}</b>
-                      <span>{[row.level !== null ? `${section === "recipes" ? "Навык" : "Ур."} ${row.level}` : "", section === "quests" ? questLine(row.kind) : PROFESSION[row.kind] ?? row.kind].filter(Boolean).join(" · ") || `ID ${row.id}`}</span>
+                      <span className="dbt-row-meta">{[row.level !== null ? `${section === "recipes" ? "Навык" : "Ур."} ${row.level}` : "", section === "quests" ? questLine(row.kind) : PROFESSION[row.kind] ?? row.kind].filter(Boolean).join(" · ") || `ID ${row.id}`}
+                        {items && <RowMarks m={marks.get(row.id)} />}</span>
                     </span>
                   </button>
                 </li>
@@ -275,7 +308,8 @@ export function DbTab({ tab, onSection, target = null }: { tab: string; onSectio
         <section className="dbt-detail" aria-label="Карточка">
           {comparing && all ? <Compare a={ticked[0]} b={ticked[1]} onClear={() => setTicked([])} />
             : selected && all ? (items
-              ? <ItemDetail all={all} row={selected} section={section} ticked={ticked.some((r) => r.id === selected.id)} onTick={() => tick(selected)} />
+              ? <ItemDetail all={all} row={selected} section={section} ticked={ticked.some((r) => r.id === selected.id)} onTick={() => tick(selected)}
+                marks={marks.get(selected.id)} onPick={setSelected} onCompare={(worn) => setTicked([worn, selected])} />
               : section === "quests" ? <QuestDetail all={all} row={selected} /> : <EntityDetail all={all} entity={ENTITY[section]} row={selected} />)
               : all === undefined ? <div className="bst-empty" aria-busy="true">Открываю базу…</div> : <div className="bst-empty">Выбери запись в списке.</div>}
         </section>
@@ -290,9 +324,26 @@ function Tooltip({ row }: { row: SectionRow }) {
   return <CardBody id={String(row.id)} answer={answer} className="in-db" fallback={{ name: row.name, icon: row.icon, grade: row.grade, level: row.level, kind: row.kind }} />;
 }
 
-function ItemDetail({ all, row, section, ticked, onTick }: {
+function ItemDetail({ all, row, section, ticked, onTick, marks, onPick, onCompare }: {
   all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; row: SectionRow; section: string; ticked: boolean; onTick(): void;
+  marks: ItemMarks | undefined; onPick(row: SectionRow): void; onCompare(worn: SectionRow): void;
 }) {
+  const open = useOpenRef();
+  const [gearSlot, setGearSlot] = useState<string | null | undefined>(undefined); // gear_item.slot; null: not gear
+  const [similar, setSimilar] = useState<SectionRow[]>([]);
+  const [simMarks, setSimMarks] = useState<Map<number, ItemMarks>>(new Map());
+  useEffect(() => {
+    let alive = true;
+    setGearSlot(undefined); setSimilar([]);
+    gearItem(all, row.id).then((g) => alive && setGearSlot(g ? g.slot : null)).catch(() => alive && setGearSlot(null));
+    similarItems(all, row.id).then(async (list) => {
+      if (!alive) return;
+      setSimilar(list);
+      const m = await itemMarks(all, list.map((r) => r.id)).catch(() => new Map<number, ItemMarks>());
+      if (alive) setSimMarks(m);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [all, row.id]);
   const [where, setWhere] = useState<ItemSources | null>(null);
   const [skill, setSkill] = useState<ItemSkill | null>(null);
   const [copied, setCopied] = useState(false);
@@ -321,11 +372,17 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
   // with the drop table on the right, the recipe list goes under the tooltip, where there is room
   const used = where && where.usedIn > 0 ? <UsedPanel key={row.id} all={all} itemId={row.id} count={where.usedIn} /> : null;
   const usedLeft = where !== null && where.dropNamed > 0;
+  const wearable = !!gearSlot;
   const info = <>
-    <div className="dbt-tags">
-      {row.grade && <span className={`dbt-tag g-${row.grade}`}>{gradeRu(row.grade)}</span>}
-      {row.kind && <span className="dbt-tag plain">{row.kind}</span>}
-      <span className="dbt-tag plain">ID {row.id}</span>
+    <div className="dbt-side-head">
+      <div className="dbt-tags">
+        {row.grade && <span className={`dbt-tag g-${row.grade}`}>{gradeRu(row.grade)}</span>}
+        {row.kind && <span className="dbt-tag plain">{row.kind}</span>}
+        {marks?.pvp && <span className="dbt-tag pvp">PvP</span>}
+        {marks && marks.expire > 0 && <span className="dbt-tag tmp" title="Временный предмет">{expireText(marks.expire)}</span>}
+        <span className="dbt-tag plain">ID {row.id}</span>
+      </div>
+      {wearable && open && <button type="button" className="btn accent dbt-wear" onClick={() => open({ kind: "gear", id: String(row.id), name: row.name })}>В экипировку</button>}
     </div>
     {skill && (
       <div className="dbt-box">
@@ -372,6 +429,17 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
       </div>
     )}
     {absent.length > 0 && <p className="dbt-note dbt-absent">{absent.join(" · ")}</p>}
+    {gearSlot && <WornBox all={all} row={row} slot={gearSlot} onCompare={onCompare} onWear={open ? () => open({ kind: "gear", id: String(row.id), name: row.name }) : undefined} />}
+    {similar.length > 0 && <div className="dbt-box dbt-similar">
+      <h5>Похожие <span>{row.kind}, ±5 уровней</span></h5>
+      {similar.map((r) => (
+        <button key={r.id} type="button" className="dbt-sim" onClick={() => onPick(r)}>
+          {r.icon ? <Icon name={r.icon} size={32} /> : <span className="icon blank" style={{ width: 32, height: 32 }} />}
+          <span className="dbt-sim-t"><b className={r.grade ? `g-${r.grade}` : ""}>{r.name}</b><small>Ур. {r.level}{simMarks.get(r.id)?.pvp ? " · PvP" : ""}</small></span>
+          <span className="dbt-sim-p">{simMarks.get(r.id)?.money.slice(0, 1).map((x) => <MoneyChip key={x.key} m={x} />) ?? null}</span>
+        </button>
+      ))}
+    </div>}
     <div className="dbt-actions">
       <button type="button" className="btn primary" onClick={() => copyText(itemLink(row.id)).then(setCopied)}><IconCopy />{copied ? "Скопировано" : "Копировать ссылку"}</button>
       <button type="button" className={`btn${ticked ? " on" : ""}`} aria-pressed={ticked} onClick={onTick}>{ticked ? "Убрать из сравнения" : "Добавить к сравнению"}</button>
@@ -379,13 +447,82 @@ function ItemDetail({ all, row, section, ticked, onTick }: {
   </>;
   return (
     <div className={`dbt-card dbt-in${split ? " dbt-split" : ""}`} key={row.id}>
-      <div className="dbt-main"><Tooltip row={row} />{split && info}{split && usedLeft && used}</div>
+      <div className="dbt-main"><Tooltip row={row} />{marks && <PriceBox marks={marks} />}{split && info}{split && usedLeft && used}</div>
       {split ? (
         <div className="dbt-aside">
           {where.dropNamed > 0 && <DropTable all={all} itemId={row.id} itemName={row.name} total={where.dropNamed} />}
           {!usedLeft && used}
         </div>
       ) : <div className="dbt-side">{info}</div>}
+    </div>
+  );
+}
+
+/** A list row's marks: «PvP», how long a temporary item lasts, the price in its first currency. */
+function RowMarks({ m }: { m: ItemMarks | undefined }) {
+  if (!m) return null;
+  const first = m.money[0];
+  return <>
+    {m.pvp && <i className="dbt-flag pvp">PvP</i>}
+    {m.expire > 0 && <i className="dbt-flag tmp">{expireText(m.expire)}</i>}
+    {first ? <span className="dbt-row-price"><MoneyChip m={first} /></span> : null}
+  </>;
+}
+
+/** «Цена» under the tooltip: every currency the merchants take for the item; a currency it does not cost is not shown. */
+function PriceBox({ marks }: { marks: ItemMarks }) {
+  return (
+    <div className="dbt-box dbt-price">
+      <h5>Цена</h5>
+      {marks.money.length ? <div className="dbt-price-row">{marks.money.map((x) => <MoneyChip key={x.key} m={x} />)}</div>
+        : <p className="dbt-note">У торговцев не продаётся</p>}
+    </div>
+  );
+}
+
+/** «Сравнение с надетым»: what the gear calculator's active set wears in the slot this item goes to. */
+function WornBox({ all, row, slot, onCompare, onWear }: {
+  all: NonNullable<Awaited<ReturnType<typeof pulseDb>>>; row: SectionRow; slot: string; onCompare(worn: SectionRow): void; onWear?: () => void;
+}) {
+  const worn: Worn = useMemo(() => { let text: string | null = null; try { text = localStorage.getItem(GEAR_KEY); } catch { /* closed */ } return wornFor(readBuild(text), slot, row.id); }, [slot, row.id]);
+  const [other, setOther] = useState<SectionRow | null>(null);
+  const mine = useSpec(String(row.id));
+  const theirs = useSpec(other ? String(other.id) : "");
+  useEffect(() => {
+    let alive = true;
+    setOther(null);
+    if (worn.state === "other") all("SELECT id, name, kind, level, grade, icon FROM item WHERE id = ?", [worn.id]).then(([r]) => {
+      if (alive && r) setOther({ id: Number(r.id), name: String(r.name), kind: String(r.kind ?? ""), level: r.level == null ? null : Number(r.level), grade: String(r.grade ?? ""), icon: String(r.icon ?? "") });
+    });
+    return () => { alive = false; };
+  }, [all, worn]);
+  if (worn.state === "no") return null;
+  const where = SLOT_NAME[worn.slot];
+  if (worn.state === "same") return <div className="dbt-box dbt-worn"><h5>Сравнение с надетым <span>{where}</span></h5><p className="dbt-note">Этот предмет уже надет в калькуляторе экипировки.</p></div>;
+  if (worn.state === "empty") return (
+    <div className="dbt-box dbt-worn"><h5>Сравнение с надетым <span>{where}</span></h5>
+      <div className="dbt-worn-empty"><span>Слот пуст: предмет добавит все свои характеристики.</span>{onWear && <button type="button" className="btn" onClick={onWear}>Надеть</button>}</div>
+    </div>);
+  const block = (a: ReturnType<typeof useSpec>) => ((a?.spec?.blocks as Block[] | undefined) ?? []);
+  const marks = other && mine && theirs ? compareStats(block(mine), block(theirs)) : {};
+  const up = Object.entries(marks).filter(([, v]) => v === "up").map(([k]) => k);
+  const dn = Object.entries(marks).filter(([, v]) => v === "dn").map(([k]) => k);
+  return (
+    <div className="dbt-box dbt-worn"><h5>Сравнение с надетым <span>{where}</span></h5>
+      <div className="dbt-vs">
+        <span className="dbt-vs-it">{other?.icon ? <Icon name={other.icon} size={32} /> : <span className="icon blank" style={{ width: 32, height: 32 }} />}
+          <span><small>Сейчас</small><b className={other?.grade ? `g-${other.grade}` : ""}>{other?.name ?? "…"}</b></span></span>
+        <span className="dbt-vs-arrow" aria-hidden="true">→</span>
+        <span className="dbt-vs-it me">{row.icon ? <Icon name={row.icon} size={32} /> : <span className="icon blank" style={{ width: 32, height: 32 }} />}
+          <span><small>Этот</small><b className={row.grade ? `g-${row.grade}` : ""}>{row.name}</b></span></span>
+      </div>
+      {other && <div className="dbt-score">
+        {up.length > 0 && <span className="up" title={up.join(", ")}>лучше: {up.length}</span>}
+        {dn.length > 0 && <span className="dn" title={dn.join(", ")}>хуже: {dn.length}</span>}
+        {!up.length && !dn.length && <span>общие характеристики равны</span>}
+        <span className="spacer" />
+        <button type="button" className="btn" onClick={() => onCompare(other)}>Сравнить подробно</button>
+      </div>}
     </div>
   );
 }

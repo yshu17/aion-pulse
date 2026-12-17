@@ -19,6 +19,14 @@
   --warning: #f5b544;
   --nick: #9cc4ff;
   --place: #4fd1c5;          /* place links, as watcher/theme.py PLACE */
+  /* one colour per stat and currency, everywhere: text, outlines, glows */
+  --stat-hp: #ff5a52;
+  --stat-xp: #6ec6ff;
+  --stat-xp-reward: #7fe6d9; /* experience text in quest rewards: turquoise */
+  --stat-dp: #e0832c;
+  --cur-kinah: #e8a800;
+  --cur-ap: #ffe873;
+  --cur-medal: #ffffff;
   --radius: 9px;
   --card-radius: 14px;
   /* kit: sizes, spaces and floating layers shared by every panel, menu and form (see kit.css) */

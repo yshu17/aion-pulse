@@ -90,7 +90,13 @@ describe("refit after the level changes", () => {
 
 describe("the cost", () => {
   it("adds up shards and abyss points of the chosen levels and says when one is unknown", () => {
-    expect(cost(ctx(55), add(ctx(55), emptyPick(), "d"))).toEqual({ shards: 20 + 30 + 100 + 200, ap: 6000, unknown: false });
-    expect(cost(ctx(55), add(ctx(55), emptyPick(), "e"))).toEqual({ shards: 0, ap: 0, unknown: true });
+    expect(cost(ctx(55), add(ctx(55), emptyPick(), "d"))).toEqual({ shards: 20 + 30 + 100 + 200, ap: 6000, kinah: 0, unknown: false });
+    expect(cost(ctx(55), add(ctx(55), emptyPick(), "e"))).toEqual({ shards: 0, ap: 0, kinah: 0, unknown: true });
+  });
+  it("adds up the stones' kinah prices when pulse.db gives them", () => {
+    const priced = ctx(55);
+    priced.stigmas.set("a", { ...STIGMAS[0], levels: STIGMAS[0].levels.map((l) => ({ ...l, price: 1000 })) });
+    priced.stigmas.set("b", { ...STIGMAS[1], levels: STIGMAS[1].levels.map((l) => ({ ...l, price: null })) });
+    expect(cost(priced, add(priced, add(priced, emptyPick(), "a"), "b")).kinah).toBe(1000);
   });
 });

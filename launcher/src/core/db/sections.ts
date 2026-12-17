@@ -7,6 +7,7 @@
  *
  *   bandOptions("low" | "high" | "") -> { hideAbove } | { hideBelow } | {}   the drop-down «Ниже 45 / Выше 45 / Все» (LEVEL_BANDS)
  *   levelBounds("40", "55") -> { levelMin: 40, levelMax: 55 }              the typed fields «Ур. от – до» (task 11)
+ *   specialCounts(all, "items", options) -> { temp, pvp } | null           «Особые»: temporary items, items with PvP lines
  *
  * A database built before the sections (schema 4) still gives the six counts it can, from its own tables.
  */
@@ -80,6 +81,7 @@ export interface PageOptions {
   best?: boolean;          // skill books and stigmas: only the highest level of each skill («… III» without I and II)
   questType?: "gold" | "blue" | "darkblue" | "pink";  // a quest's mark: mission (gold), quest/task (blue), significant/important (dark blue), event (pink)
   race?: "light" | "dark" | "common";               // a quest's side: Элийцы, Асмодиане, both
+  special?: "temp" | "pvp"; // items: «Особые» — only the temporary ones or only those with PvP lines (item_price.expire / .pvp; an older database: no filter)
   sort?: "name" | "level" | "id";
   desc?: boolean;
   offset?: number;
@@ -143,13 +145,33 @@ export function hasDescKey(all: All): Promise<boolean> {
   return known;
 }
 
+const marksOf = new WeakMap<object, Promise<boolean>>();
+/** Whether item_price has the «Особые» columns (pvp, expire); a database packed before them has not. */
+export function hasMarks(all: All): Promise<boolean> {
+  let known = marksOf.get(all);
+  if (!known) {
+    known = all("SELECT 1 FROM pragma_table_info('item_price') WHERE name = 'expire'").then((rows) => rows.length > 0, () => false);
+    marksOf.set(all, known);
+  }
+  return known;
+}
+
+/** How many rows «Особые» would leave, each choice under the other filters: the menu's numbers. Null: no such columns. */
+export async function specialCounts(all: All, section: string, options: PageOptions = {}): Promise<{ temp: number; pvp: number } | null> {
+  const shape = await shapeOf(all, section);
+  if (!shape || shape.table !== "item" || !(await hasMarks(all))) return null;
+  const [base, args] = filtered(shape, section, options, "special", options.inDesc ? await hasDescKey(all) : false, true);
+  const [row] = await all(`SELECT sum(p.expire > 0) AS temp, sum(p.pvp = 1) AS pvp ${base.replace(" WHERE ", " JOIN item_price p ON p.item_id = t.id WHERE ")}`, args);
+  return { temp: Number(row?.temp ?? 0), pvp: Number(row?.pvp ?? 0) };
+}
+
 async function shapeOf(all: All, section: string): Promise<Shape | null> {
   const [meta] = await all("SELECT entity FROM db_section WHERE key = ?", [section]);
   return (meta && SHAPE[String(meta.entity)]) || null;
 }
 
 /** The FROM … WHERE of a section with its filters, and its arguments. */
-function filtered(shape: Shape, section: string, options: PageOptions, skip: "kind" | "grade" | "" = "", hasDescKey = false): [string, unknown[]] {
+function filtered(shape: Shape, section: string, options: PageOptions, skip: "kind" | "grade" | "special" | "" = "", hasDescKey = false, hasMarks = false): [string, unknown[]] {
   const where: string[] = ["e.section = ?"];
   const args: unknown[] = [section];
   const query = fold(options.query ?? "");
@@ -185,6 +207,9 @@ function filtered(shape: Shape, section: string, options: PageOptions, skip: "ki
       + `JOIN db_section_entry e2 ON e2.section = ? AND e2.entity_id = s2.item_id GROUP BY 1) m ON m.fam = ${family("s1.skill")} AND m.top = ${rank("s1.skill")})`);
     args.push(section);
   }
+  if (options.special && skip !== "special" && hasMarks && shape.table === "item") {
+    where.push(`t.id IN (SELECT item_id FROM item_price WHERE ${options.special === "pvp" ? "pvp = 1" : "expire > 0"})`);
+  }
   if (options.hideAbove !== undefined) { where.push(`(${shape.level} IS NULL OR ${shape.level} <= ?)`); args.push(options.hideAbove); }
   if (options.hideBelow !== undefined) { where.push(`(${shape.level} IS NULL OR ${shape.level} >= ?)`); args.push(options.hideBelow); }
   return [`FROM db_section_entry e JOIN ${shape.table} t ON t.id = e.entity_id ${shape.join ?? ""} WHERE ${where.join(" AND ")}`, args];
@@ -194,7 +219,7 @@ function filtered(shape: Shape, section: string, options: PageOptions, skip: "ki
 export async function sectionPage(all: All, section: string, options: PageOptions = {}): Promise<{ total: number; rows: SectionRow[] }> {
   const shape = await shapeOf(all, section);
   if (!shape) return { total: 0, rows: [] };
-  const [base, args] = filtered(shape, section, options, "", options.inDesc ? await hasDescKey(all) : false);
+  const [base, args] = filtered(shape, section, options, "", options.inDesc ? await hasDescKey(all) : false, options.special ? await hasMarks(all) : false);
   const [count] = await all(`SELECT count(*) AS n ${base}`, args);
   const order = options.sort === "level" ? shape.level : options.sort === "id" ? "t.id" : shape.name;
   const dir = options.desc ? "DESC" : "ASC";
@@ -219,7 +244,7 @@ export async function sectionPage(all: All, section: string, options: PageOption
 export async function sectionKinds(all: All, section: string, options: PageOptions = {}): Promise<[string, number][]> {
   const shape = await shapeOf(all, section);
   if (!shape || shape.kind === "''") return [];
-  const [base, args] = filtered(shape, section, options, "kind", options.inDesc ? await hasDescKey(all) : false);
+  const [base, args] = filtered(shape, section, options, "kind", options.inDesc ? await hasDescKey(all) : false, options.special ? await hasMarks(all) : false);
   const rows = await all(`SELECT ${shape.kind} AS kind, count(*) AS n ${base} GROUP BY 1 HAVING ${shape.kind} <> '' ORDER BY n DESC, 1`, args);
   return rows.map((r) => [String(r.kind), Number(r.n)]);
 }
@@ -228,7 +253,7 @@ export async function sectionKinds(all: All, section: string, options: PageOptio
 export async function sectionGrades(all: All, section: string, options: PageOptions = {}): Promise<[string, number][]> {
   const shape = await shapeOf(all, section);
   if (!shape || shape.grade === "''") return [];
-  const [base, args] = filtered(shape, section, options, "grade", options.inDesc ? await hasDescKey(all) : false);
+  const [base, args] = filtered(shape, section, options, "grade", options.inDesc ? await hasDescKey(all) : false, options.special ? await hasMarks(all) : false);
   const rows = await all(`SELECT ${shape.grade} AS grade, count(*) AS n ${base} GROUP BY 1 HAVING ${shape.grade} <> ''`, args);
   return rows.map((r) => [String(r.grade), Number(r.n)]);
 }

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { slotFor, gearChoices, gearGroups, gearItem, gearSets, gearStones, skillText } from "./gear";
+import { slotFor, gearChoices, gearGroups, gearHasPvp, gearItem, gearPrices, gearSets, gearStones, skillText } from "./gear";
 import type { All } from "./npcPoints";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
@@ -27,6 +27,19 @@ function sample(): All {
 }
 
 describe("the gear calculator's data", () => {
+  it("keeps only PvP gear when asked (item_price.pvp), and ignores the filter on a database without it", async () => {
+    const all = sample();
+    await all("INSERT INTO item_price (item_id, price, unit, abyss_point, abyss_count, extra_count, quality, classes, book, pvp) VALUES "
+      + "(1, 0, 0, 0, 0, 0, 0, '', 0, 1), (2, 0, 0, 0, 0, 0, 0, '', 0, 0)");
+    await all("UPDATE item_price SET expire = 60 WHERE item_id = 2");
+    expect((await gearChoices(all, "main", { cls: "fighter", temp: true })).map((i) => i.id)).toEqual([2]);
+    expect((await gearChoices(all, "main", { cls: "fighter", pvp: true })).map((i) => i.id)).toEqual([1]);
+    expect(await gearHasPvp(all)).toBe(true);
+    const old: All = async (sql, params) => (sql.includes("pragma_table_info") ? [] : all(sql, params));
+    expect((await gearChoices(old, "main", { cls: "fighter", pvp: true })).map((i) => i.id)).toEqual([1, 2, 5]);
+    expect(await gearHasPvp(old)).toBe(false);
+  });
+
   it("lists what fits a slot for a class, newest first, and parses the item", async () => {
     const all = sample();
     expect((await gearChoices(all, "main", { cls: "fighter" })).map((i) => i.id)).toEqual([1, 2, 5]);
@@ -77,5 +90,24 @@ describe("slotFor", () => {
     expect(slotFor(ring, { ring1: {}, ring2: {} })).toBe("ring1");
     expect(slotFor(sword, { main: {} })).toBe("sub");
     expect(slotFor({ slot: "unknown" } as any, {})).toBeNull();
+  });
+});
+
+describe("the prices of worn items", () => {
+  it("reads the client's price, the medal or coin it costs and the kinds of lists that sell it", async () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(SCHEMA);
+    db.exec(`
+      INSERT INTO item (id, name, name_key, icon) VALUES (1, 'Молот', 'молот', 'm'), (2, 'Шлем', 'шлем', 'h'), (3, 'Кираса', 'кираса', 'k'),
+        (186000030, 'Золотая медаль', 'золотая медаль', 'icon_item_badge02');
+      INSERT INTO item_price (item_id, price, unit, abyss_point, abyss_item, abyss_count, extra_item, extra_count, quality, classes, book) VALUES
+        (1, 50, 0, 900, 186000030, 5, NULL, 0, 4, '1,1,1,1,1,1,1,1', 0), (2, 1000, 0, 0, NULL, 0, NULL, 0, 2, '1,1,1,1,1,1,1,1', 0);
+      INSERT INTO vendor_item (npc_id, item_id, kind) VALUES ('n1', 1, 'abyss_trade_info'), ('n2', 1, 'abyss_trade_info'), ('n3', 2, 'trade_info');
+    `);
+    const all: All = async (sql, params = []) => db.prepare(sql).all(...(params as any[])) as Record<string, any>[];
+    const got = await gearPrices(all, [1, 2, 3]);
+    expect(got.get(1)).toMatchObject({ name: "Молот", kinds: ["abyss_trade_info"], ap: 900, abyssItem: 186000030, abyssName: "Золотая медаль", abyssIcon: "icon_item_badge02", abyssCount: 5 });
+    expect(got.get(2)).toMatchObject({ kinds: ["trade_info"], price: 1000, abyssItem: null });
+    expect(got.get(3)).toMatchObject({ name: "Кираса", kinds: [], price: 0 });
   });
 });

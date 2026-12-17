@@ -545,7 +545,7 @@ def build(sources: Sources, out: Path) -> dict:
     db.executemany("INSERT INTO recipe_part (recipe_id, ord, item_id, count) VALUES (?,?,?,?)", parts)
     db.executemany("INSERT INTO vendor_item (npc_id, item_id, kind) VALUES (?,?,?)", vendors)
     prices = read_prices(sources.item_prices) if sources.item_prices and sources.item_prices.is_file() else []
-    db.executemany("INSERT INTO item_price VALUES (?,?,?,?,?,?,?,?,?,?,?)", prices)
+    db.executemany("INSERT INTO item_price VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", prices)
     db.executemany("INSERT INTO npc_zone (npc_id, map_id, name) VALUES (?,?,?)", places["npc_zone"])
     db.executemany("INSERT INTO npc_region (npc_id, map_id, name) VALUES (?,?,?)", places["npc_region"])
     db.executemany("INSERT INTO npc_area (npc_id, map_id, area_id, point_count, center_x, center_y, names, polygon) "

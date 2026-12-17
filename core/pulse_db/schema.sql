@@ -182,7 +182,9 @@ CREATE TABLE item_price (
   extra_count INTEGER NOT NULL,
   quality INTEGER NOT NULL,        -- 0 common … 5 mythic
   classes TEXT NOT NULL,           -- eight levels joined by commas: fighter, knight, assassin, ranger, wizard, elementalist, chanter, cleric
-  book INTEGER NOT NULL            -- 1: a skill book
+  book INTEGER NOT NULL,           -- 1: a skill book
+  pvp INTEGER NOT NULL DEFAULT 0,  -- 1: the item's own bonus lines add PvP attack or defence (the database's «Особые: PvP»)
+  expire INTEGER NOT NULL DEFAULT 0 -- minutes the item lasts (client expire_time), 0: forever («Особые: Временные»)
 );
 
 -- the goods a merchant sells at a price rate of its own, in thousandths: 60000 is 60 times item_price.price

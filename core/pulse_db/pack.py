@@ -47,12 +47,14 @@ def _zip(db: Path, target: Path) -> None:
                 out.write(chunk)
 
 
-def make_pack(db: Path, out_dir: Path, tag: str, repo: str, previous: dict | None, now: str, prefix: str = "pulse-db") -> dict:
+def make_pack(db: Path, out_dir: Path, tag: str, repo: str, previous: dict | None, now: str, prefix: str = "empire-pulse-db") -> dict:
     """The record of the pack of `db`; its zip is written to `out_dir` unless `previous` already describes the same content.
-    `prefix` names the zip («pulse-db», «pulse-legacy-db» for Aion Legacy): the database inside is always «pulse.db»."""
+    `prefix` names the zip by its server («empire-pulse-db», «legacy-pulse-db»): the database inside is always «pulse.db».
+    A pack kept under another name (the old «pulse-db-…») is made again under `prefix`."""
     content = _sha256(db)
     out_dir.mkdir(parents=True, exist_ok=True)
-    if previous and previous.get("content") == content and (out_dir / previous.get("name", "")).is_file():
+    name_ok = str(previous.get("name", "")).startswith(f"{prefix}-") if previous else False
+    if previous and name_ok and previous.get("content") == content and (out_dir / previous["name"]).is_file():
         return {**previous, "url": f"https://github.com/{repo}/releases/download/{tag}/{previous['name']}"}
     temp = out_dir / f"{prefix}-new.zip"
     _zip(db, temp)

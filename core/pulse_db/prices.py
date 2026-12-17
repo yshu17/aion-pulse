@@ -5,11 +5,14 @@
 Nothing is inferred: the client keeps one base price per item (kinah, plus Abyss points / a medal / a coin item) and, for every
 class, the character level from which the class may use the item (0: it may not). ``classes`` is those eight levels joined by
 commas in the order of ``CLASS_ORDER``; an item the client lists only for the archetype «priest» counts for both of its classes.
+``pvp`` is 1 when the item's own bonus lines (``bonus_attrN``, not the random ``bonus_attr_a/b`` ones) add PvP attack or
+defence; ``expire`` is the client's ``expire_time``, the minutes the item lasts (0: forever). The database's «Особые» filter.
 """
 
 from __future__ import annotations
 
 import csv
+import re
 import sqlite3
 import xml.etree.ElementTree as ET
 import zipfile
@@ -39,8 +42,16 @@ def class_levels(read) -> list[int]:
     return levels
 
 
+_OWN_BONUS = re.compile(r"bonus_attr\d+$")
+
+
+def _pvp(fields: dict) -> bool:
+    """True when one of the item's own bonus lines is PvP attack or PvP defence."""
+    return any(_OWN_BONUS.match(k) and str(v).casefold().startswith(("pvpattackratio", "pvpdefendratio")) for k, v in fields.items())
+
+
 def read_prices(items_zip: Path) -> list[tuple]:
-    """(item_id, price, unit, abyss_point, abyss_item, abyss_count, extra_item, extra_count, quality, classes, book) per item.
+    """(item_id, price, unit, abyss_point, abyss_item, abyss_count, extra_item, extra_count, quality, classes, book, pvp, expire) per item.
 
     ``abyss_item`` / ``extra_item`` are item ids (None: no such cost or its item is not in the client); ``book`` is 1 for a skill book.
     """
@@ -67,7 +78,8 @@ def read_prices(items_zip: Path) -> list[tuple]:
         extra_item = by_name.get(f.get("extra_currency_item", "").casefold()) if f.get("extra_currency_item") else None
         rows.append((f["id"], _int(f.get("price")), _int(f.get("unit_sell_count")), _int(f.get("abyss_point")), abyss_item,
                      _int(f.get("abyss_item_count")), extra_item, _int(f.get("extra_currency_item_count")),
-                     QUALITY.get(f.get("quality", ""), 0), ",".join(map(str, levels)), 1 if f.get("skill_to_learn") else 0))
+                     QUALITY.get(f.get("quality", ""), 0), ",".join(map(str, levels)), 1 if f.get("skill_to_learn") else 0,
+                     1 if _pvp(f) else 0, _int(f.get("expire_time"))))
     return sorted(rows)
 
 
@@ -88,7 +100,7 @@ def put_prices(db: Path, items_zip: Path) -> bool:
         with connection:
             connection.execute("DROP TABLE IF EXISTS item_price")
             connection.execute(create)
-            connection.executemany("INSERT INTO item_price VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+            connection.executemany("INSERT INTO item_price VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     return True
 
 

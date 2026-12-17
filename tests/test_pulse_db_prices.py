@@ -9,8 +9,10 @@ from core.pulse_db.prices import put_prices, read_prices
 XML = """<?xml version="1.0"?><items>
 <client_item><id>1</id><name>medal_a</name><price>0</price><quality>common</quality></client_item>
 <client_item><id>2</id><name>sword_b</name><price>400</price><unit_sell_count>1</unit_sell_count><abyss_point>120</abyss_point>
-  <abyss_item>MEDAL_A</abyss_item><abyss_item_count>3</abyss_item_count><quality>epic</quality><fighter>30</fighter><knight>35</knight></client_item>
-<client_item><id>3</id><name>book_c</name><price>50</price><skill_to_learn>X</skill_to_learn><priest>9</priest><cleric>0</cleric><chanter>0</chanter></client_item>
+  <abyss_item>MEDAL_A</abyss_item><abyss_item_count>3</abyss_item_count><quality>epic</quality><fighter>30</fighter><knight>35</knight>
+  <bonus_attr1>maxhp 100</bonus_attr1><bonus_attr2>Pvpattackratio 5</bonus_attr2></client_item>
+<client_item><id>3</id><name>book_c</name><price>50</price><skill_to_learn>X</skill_to_learn><priest>9</priest><cleric>0</cleric><chanter>0</chanter>
+  <expire_time>4321</expire_time><bonus_attr_a1>pvpdefendratio 5</bonus_attr_a1></client_item>
 <client_item><id>2</id><name>sword_dup</name><price>1</price></client_item>
 </items>"""
 
@@ -21,8 +23,10 @@ def test_reads_prices_costs_and_class_levels(tmp_path):
         archive.writestr("client_items.xml", XML)
     rows = {row[0]: row for row in read_prices(path)}
     assert sorted(rows) == [1, 2, 3]  # the second record of an id is ignored
-    assert rows[2] == (2, 400, 1, 120, 1, 3, None, 0, 4, "30,35,0,0,0,0,0,0", 0)  # the medal is found by its internal name
+    assert rows[2] == (2, 400, 1, 120, 1, 3, None, 0, 4, "30,35,0,0,0,0,0,0", 0, 1, 0)  # the medal is found by its internal name
     assert rows[3][9] == "0,0,0,0,0,0,9,9" and rows[3][10] == 1  # «priest» only: both support classes, a skill book
+    assert rows[3][11:] == (0, 4321)  # a random option line is not the item's own PvP; the item lasts 4321 minutes
+    assert rows[1][11:] == (0, 0)
 
 
 def test_puts_prices_into_an_existing_database_once(tmp_path):

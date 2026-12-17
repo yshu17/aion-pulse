@@ -2,7 +2,7 @@
  * The stigma calculator's rules (github.com/Persepha/Aion-classic-stigma-calculator, pages/index.tsx and utils/slots_calc), as
  * data in, data out: which slots a level opens, the highest stigma level a character wears, the stigmas an advanced one needs
  * first, adding (with everything it needs), removing (with everything that needs it), keeping a pick valid when the level
- * changes, and the price in stigma shards and abyss points.
+ * changes, and the price in stigma shards, abyss points and the stones' kinah.
  *
  * A pick is two lists of stigma ids, the normal slots and the advanced ones, and the chosen level of each. A normal stigma goes
  * into a free advanced slot when the normal ones are full, as in the game.
@@ -147,13 +147,14 @@ export function levelOf(ctx: Ctx, pick: Pick, id: string): StigmaLevel | null {
   return ctx.stigmas.get(id)?.levels.find((l) => l.level === pick.levels[id]) ?? null;
 }
 
-export function cost(ctx: Ctx, pick: Pick): { shards: number; ap: number; unknown: boolean } {
-  let shards = 0, ap = 0, unknown = false;
+export function cost(ctx: Ctx, pick: Pick): { shards: number; ap: number; kinah: number; unknown: boolean } {
+  let shards = 0, ap = 0, kinah = 0, unknown = false;
   for (const id of [...pick.normal, ...pick.advanced]) {
     const l = levelOf(ctx, pick, id);
     if (!l) continue;
     if (l.shards === null) unknown = true; else shards += l.shards;
     ap += l.ap;
+    kinah += l.price ?? 0;
   }
-  return { shards, ap, unknown };
+  return { shards, ap, kinah, unknown };
 }

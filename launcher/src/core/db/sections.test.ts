@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import type { All } from "./npcPoints";
-import { bandOptions, LEVEL_BANDS, levelBounds, professionChips, searchFold, sectionCounts, sectionGrades, sectionKinds, sectionPage } from "./sections";
+import { bandOptions, LEVEL_BANDS, levelBounds, professionChips, searchFold, sectionCounts, sectionGrades, sectionKinds, sectionPage, specialCounts } from "./sections";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
 
@@ -184,5 +184,29 @@ describe("the professions of the recipes", () => {
     expect(professionChips([["tailoring", 9], ["weaponsmith", 2], ["convert", 4]])).toEqual([
       ["weaponsmith", "Оружейка", 2], ["armorsmith", "Кузнец", 0], ["tailoring", "Портняжка", 9], ["handiwork", "Ювелирка", 0],
       ["alchemy", "Алхимия", 0], ["cooking", "Кулинария", 0], ["convert", "Обработка", 4]]);
+  });
+});
+
+describe("the «Особые» filter: temporary items and items with PvP lines", () => {
+  const priced = () => {
+    const all = sample(true);
+    return all("INSERT INTO item_price (item_id, price, unit, abyss_point, abyss_count, extra_count, quality, classes, book, pvp, expire) VALUES "
+      + "(1, 0, 0, 0, 0, 0, 4, '', 0, 1, 0), (2, 0, 0, 0, 0, 0, 1, '', 0, 0, 4321), (3, 0, 0, 0, 0, 0, 0, '', 0, 1, 61)").then(() => all);
+  };
+
+  it("keeps only the temporary or only the PvP items, and counts both under the other filters", async () => {
+    const all = await priced();
+    const ids = async (o: object) => (await sectionPage(all, "items", o)).rows.map((r) => r.id).sort();
+    expect(await ids({ special: "temp" })).toEqual([2, 3]);
+    expect(await ids({ special: "pvp" })).toEqual([1, 3]);
+    expect(await specialCounts(all, "items", {})).toEqual({ temp: 2, pvp: 2 });
+    expect(await specialCounts(all, "weapons", { special: "pvp" })).toEqual({ temp: 1, pvp: 1 }); // its own choice does not narrow the counts
+  });
+
+  it("is ignored by a database whose price table has no such columns", async () => {
+    const db = sample(true);
+    const old = async (sql: string, params: unknown[] = []) => (sql.includes("pragma_table_info('item_price')") ? [] : db(sql, params));
+    expect((await sectionPage(old, "items", { special: "pvp" })).total).toBe(9);
+    expect(await specialCounts(old, "items", {})).toBeNull();
   });
 });

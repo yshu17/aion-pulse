@@ -107,7 +107,7 @@ describe("the bestiary from pulse.db", () => {
   it("adds the client's price and class levels to a good (item_price), the medal and coin by name", async () => {
     const all = sample();
     await all("INSERT INTO item (id, name, name_key, level) VALUES (5, 'Порошок', 'порошок', 12), (6, 'Медаль', 'медаль', 1)");
-    await all("INSERT INTO item_price VALUES (5, 400, 0, 120, 6, 3, NULL, 0, 2, '9,9,0,0,0,0,9,0', 0)");
+    await all("INSERT INTO item_price (item_id, price, unit, abyss_point, abyss_item, abyss_count, extra_item, extra_count, quality, classes, book) VALUES (5, 400, 0, 120, 6, 3, NULL, 0, 2, '9,9,0,0,0,0,9,0', 0)");
     await all("INSERT INTO vendor_item VALUES ('100', 5, 'abyss_trade_info')");
     expect((await detail(all, "100"))!.stock[0].sale).toEqual({ price: 400, unit: 0, ap: 120, abyssName: "Медаль", abyssCount: 3, extraName: "",
       extraCount: 0, quality: 2, rate: 1000, classes: [9, 9, 0, 0, 0, 0, 9, 0], book: false, itemLevel: 12, wear: false });
@@ -117,7 +117,7 @@ describe("the bestiary from pulse.db", () => {
     const all = sample();
     await all("INSERT INTO item (id, name, name_key) VALUES (5, 'Порошок', 'порошок')");
     await all("INSERT INTO vendor_item VALUES ('100', 5, 'trade_info')");
-    await all("INSERT INTO item_price VALUES (5, 400, 0, 120, 6, 3, NULL, 0, 2, '9,9,0,0,0,0,9,0', 0)");
+    await all("INSERT INTO item_price (item_id, price, unit, abyss_point, abyss_item, abyss_count, extra_item, extra_count, quality, classes, book) VALUES (5, 400, 0, 120, 6, 3, NULL, 0, 2, '9,9,0,0,0,0,9,0', 0)");
     const first = async () => ((await detail(all, "100"))!.stock[0].sale as { rate: number }).rate;
     expect(await first()).toBe(1000);
     await all("INSERT INTO npc_price_rate VALUES ('100', 5, 60000)");

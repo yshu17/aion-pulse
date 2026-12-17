@@ -9,8 +9,10 @@
 .gear-set .x { padding: 6px 8px 6px 0; display: grid; place-items: center; } .gear-set .x svg { width: 12px; height: 12px; }
 .gear-set.on { border-color: #a75b21; background: var(--accent-subtle); } .gear-set.on button { color: #ffae65; }
 .gear-set.add { padding: 6px 12px; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; border-style: dashed; }
-/* the three panels share the width in proportion: the doll, the item, the characteristics grow together */
-.gear-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(290px, 1fr) minmax(500px, 1.7fr) minmax(340px, 1.25fr); gap: 14px; }
+/* the doll and the characteristics keep their width; the item grows. A wide window adds «Усиление» as a fourth column. */
+.gear-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; gap: 14px; }
+.gear-body.wide { grid-template-columns: 300px minmax(460px, 560px) 340px minmax(320px, 1fr); }
+.gear-col-h { margin: 0; padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--border); }
 .gear-doll, .gear-item, .gear-stats { min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scrollbar-width: thin; }
 .gear-doll { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; align-content: start;
   background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface)); }
@@ -66,7 +68,7 @@
 .gear-cell { font-variant-numeric: tabular-nums; }
 
 .gear-modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(5, 6, 9, .62); }
-.gear-picker { width: min(860px, calc(100vw - 40px)); height: min(640px, calc(100vh - 60px)); display: flex; flex-direction: column; gap: 10px;
+.gear-picker { width: min(960px, calc(100vw - 40px)); height: min(640px, calc(100vh - 60px)); display: flex; flex-direction: column; gap: 10px;
   padding: 14px; border: 1px solid var(--border-control); border-radius: 16px; background: var(--surface); box-shadow: var(--pop-shadow); }
 .gear-picker-head { display: flex; align-items: center; } .gear-picker-head b { font-size: 16px; }
 .gear-picker-head .btn { width: 32px; padding: 0; } .gear-picker-head svg { width: 14px; height: 14px; }
@@ -333,3 +335,23 @@ html.no-fade .gear-pick-wrap { transition: none; }
 html.tip-mode .gear-tip { position: static; transform: none !important; visibility: visible !important; animation: gear-tip-in 1s ease-out; }
 html.tip-mode .gear-tip .ic-add { opacity: 1 !important; transform: none !important; }
 html.tip-mode .gear-tip.card { width: max-content; }
+
+/* the cost of the set under the doll and the price of the chosen slot: an icon and a number per currency */
+.gear-cost { display: grid; gap: 6px; }
+.gear-cost-h { display: flex; justify-content: space-between; align-items: baseline; color: #c9cbe3; font-size: 12px; font-weight: 600; }
+.gear-cost-h span { color: #8c8fb0; font-weight: 400; }
+.gear-cost-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.gear-cost-grid .gear-money { height: 28px; justify-content: space-between; padding: 0 8px 0 5px; border-radius: 6px;
+  background: rgba(8, 9, 14, .55); border: 1px solid #393c58; cursor: default; }
+.gear-cost-grid .gear-money:hover { border-color: #6d70a0; }
+.gear-price { flex-wrap: wrap; }
+.gear-price .gear-money + .gear-money::before { content: "+"; color: var(--muted); margin-right: 4px; font-weight: 400; }
+
+/* the centre column stays put: its head, price and enchant never scroll away; only the card scrolls when it is too tall */
+.gear-item:has(> .gear-slotpanel) { overflow: hidden; }
+.gear-slotpanel { flex: 1 1 auto; min-height: 0; }
+.gear-slotpanel > .gear-slotpanel-head, .gear-slotpanel > .gear-tune { flex: none; }
+.gear-slotpanel > .item-card.in-db { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.gear-slotpanel .item-card .gear-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gear-slotpanel { gap: 8px; }
+.gear-slotpanel .item-card .gear-stones { margin: 4px 0 0; }

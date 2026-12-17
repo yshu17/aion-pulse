@@ -114,7 +114,7 @@
 .bst-stat + .bst-stat { border-left: 1px solid var(--border); }
 .bst-stat > span { color: var(--muted); font-size: 12px; }
 .bst-stat b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
-.bst-stat.hp b { color: #ff5a52; } .bst-stat.xp b { color: #3d9be0; } .bst-stat.dp b { color: #e0832c; }
+.bst-stat.hp b { color: var(--stat-hp); } .bst-stat.xp b { color: var(--stat-xp); } .bst-stat.dp b { color: var(--stat-dp); }
 .bst-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .bst-tile { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 .bst-tile span { color: var(--muted); font-size: 12px; }
@@ -233,8 +233,8 @@
 .bst-quests .bst-rw .icon { display: block; width: 32px !important; height: 32px !important; margin: 0; border-radius: 0; }
 .bst-quests .bst-rw i { position: absolute; right: 0; bottom: 0; padding: 0 3px; border-top-left-radius: 4px; font: 700 10.5px/13px "Segoe UI", sans-serif; font-style: normal;
   color: #fff; background: rgba(0, 0, 0, .78); text-shadow: 0 1px 1px #000; letter-spacing: -.2px; font-variant-numeric: tabular-nums; }
-.bst-quests .bst-rw-gold { box-shadow: 0 0 0 1px rgba(245, 192, 70, .6); } .bst-quests .bst-rw-exp { box-shadow: 0 0 0 1px rgba(71, 209, 192, .6); }
-.bst-quests .bst-rw-ap { box-shadow: 0 0 0 1px rgba(230, 184, 74, .6); }
+.bst-quests .bst-rw-gold { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cur-kinah) 60%, transparent); } .bst-quests .bst-rw-exp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--stat-xp) 60%, transparent); }
+.bst-quests .bst-rw-ap { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cur-ap) 60%, transparent); }
 /* a narrow card: the rewards go under the name, the name is never cut by them */
 .bst-quests { container-type: inline-size; }
 @container (max-width: 440px) {
@@ -249,7 +249,7 @@
 
 /* «Товары»: compact cards with level, price and who may use the item (Stock.tsx). The game's colours: kinah gold, Abyss points
    light yellow, experience light blue; a class family has one colour (blue, lime, purple, olive). */
-.stk { --kinah: #e8a800; --ap: #ffe873; --exp: #6ec6ff; --coin: #4fd1c5; container-type: inline-size; container-name: stk; }
+.stk { --kinah: var(--cur-kinah); --ap: var(--cur-ap); --exp: var(--stat-xp); --coin: var(--cur-medal); container-type: inline-size; container-name: stk; }
 .stk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .stk-tools .bst-search.small { flex: 1 1 100%; max-width: none; min-width: 0; } /* the search has its own row, the filters and the sort the next one */
 .stk-chip, .stk-sel { height: 34px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--muted); padding: 0 12px; font: inherit;
@@ -285,7 +285,7 @@
 .stk-fold > *, .stk-more > div { min-height: 0; overflow: hidden; }
 .stk-item.open .stk-fold { grid-template-rows: 0fr; opacity: 0; }
 .stk-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.stk-lv { border: 1px solid #2d6c94; background: #0f2a3d; color: var(--exp); border-radius: 5px; padding: 0 5px; font-weight: 700; line-height: 16px; flex: none; font-variant-numeric: tabular-nums; }
+.stk-lv { border: 1px solid color-mix(in srgb, var(--exp) 45%, transparent); background: color-mix(in srgb, var(--exp) 14%, transparent); color: var(--exp); border-radius: 5px; padding: 0 5px; font-weight: 700; line-height: 16px; flex: none; font-variant-numeric: tabular-nums; }
 .stk-from.ok { color: var(--exp); } .stk-from.bad { color: var(--danger); } .stk-from { flex: none; font-variant-numeric: tabular-nums; }
 .stk-who { display: flex; gap: 3px; min-width: 0; } .stk-who.wrap { flex-wrap: wrap; }
 .stk-all { color: var(--muted); }

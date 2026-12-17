@@ -11,7 +11,9 @@ import { addSet, emptyBuild, fuseInto, KEY, MAX_SETS, readBuild, removeSet, with
 import { buffAt, calcStats, canEnchant, canStone, stoneSlots, display, isPercentStat, isTwoHanded, passiveSkills, scrollAt, titleLines, type ActiveSkill, type BaseRow, type Equipped, type GearItem, type GearSet,
   type ScrollData, type SlotKey, type StatMap, type Stone } from "../../core/gear/engine";
 import { CLASSES, PANEL, SLOT_NAME, groupName, statName } from "../../core/gear/labels";
-import { gearChoices, gearGroups, gearItem, gearSets, gearStones, gearTitles, slotFor } from "../../core/db/gear";
+import { gearChoices, gearGroups, gearHasPvp, gearItem, gearPrices, gearSets, gearStones, gearTitles, slotFor } from "../../core/db/gear";
+import { setCost, type ItemCost } from "../../core/gear/cost";
+import { MoneyChip } from "./Money";
 import { effectLines } from "../../core/gear/tips";
 import { canFuse, fusionAdds, fusionGain } from "../../core/gear/fusion";
 import { applySet, planSet, type SetPlan } from "../../core/gear/wearSet";
@@ -101,6 +103,15 @@ export function GearTab({ target = null }: { target?: { id: number; n: number } 
   }, [all, ids, items]);
   const setIds = useMemo(() => [...new Set([...items.values()].map((i) => i.setId).filter((v): v is number => v !== null))], [items]);
   useEffect(() => { if (all && setIds.length) gearSets(all, setIds).then(setSets); }, [all, setIds]);
+  // the merchants' prices of every item the build names (the set's cost under the doll, the price of the chosen slot)
+  const [prices, setPrices] = useState<Map<number, ItemCost>>(new Map());
+  useEffect(() => {
+    if (!all) return;
+    const missing = ids.filter((id) => !prices.has(id));
+    if (missing.length) gearPrices(all, missing).then((got) => setPrices((old) => new Map([...old, ...got])));
+  }, [all, ids, prices]);
+  // a wide window shows «Усиление» as its own column, and the stats lose that tab
+  const wide = useWide();
 
   const stoneById = useMemo(() => new Map(stones.map((s) => [s.id, s])), [stones]);
   const statsOf = useCallback((index: number): StatMap => {
@@ -167,6 +178,10 @@ export function GearTab({ target = null }: { target?: { id: number; n: number } 
 
   const chosen = selected ? active.slots[selected] : undefined;
   const chosenItem = chosen ? items.get(chosen.id) : undefined;
+  const worn = Object.values(active.slots).flatMap((x) => (x!.fuse ? [x!.id, x!.fuse.id] : [x!.id]));
+  const cost = setCost(worn.map((id) => prices.get(id)).filter((x): x is ItemCost => !!x));
+  const chosenPrice = chosen ? prices.get(chosen.id) : undefined;
+  const amp = wide ? false : view === "amp";
 
   return (
     <main className="gear">
@@ -192,13 +207,14 @@ export function GearTab({ target = null }: { target?: { id: number; n: number } 
         <button type="button" className="bst-reset" onClick={() => change((s) => ({ ...s, slots: {} }))}><IconReset />Снять всё</button>
       </div>
 
-      <div className="gear-body">
+      <div className={`gear-body${wide ? " wide" : ""}`}>
         <Doll slots={active.slots} items={items} stoneById={stoneById} selected={selected} onSlot={(slot, filled) => (filled ? setSelected(slot) : setPicking(slot))} onTakeOff={(slot) => { takeOff(slot); setSelected((cur) => (cur === slot ? null : cur)); }} subBlocked={subBlocked(active.slots, items)}
-          canSwap={canSwap} onSwap={() => { swapHands(); setSelected((s) => (s === "main" ? "sub" : s === "sub" ? "main" : s)); }} />
+          canSwap={canSwap} onSwap={() => { swapHands(); setSelected((s) => (s === "main" ? "sub" : s === "sub" ? "main" : s)); }}
+          cost={cost} worn={worn.length} />
 
         <section className="gear-item" aria-label="Предмет">
           {all === null && <div className="bst-empty">База игры не найдена: нет файла data/pulse.db.</div>}
-          {selected && chosen && chosenItem ? <SlotPanel slot={selected} item={chosenItem} saved={chosen} stones={stones}
+          {selected && chosen && chosenItem ? <SlotPanel slot={selected} item={chosenItem} saved={chosen} stones={stones} price={chosenPrice}
             onEnchant={(n) => setSlot(selected, (x) => ({ ...x, enchant: n }))}
             onStone={(i, id) => setSlot(selected, (x) => { const st = [...x.stones]; st[i] = id; return { ...x, stones: st }; })}
             onReplace={() => setPicking(selected)} onTakeOff={() => { takeOff(selected); setSelected(null); }}
@@ -212,12 +228,16 @@ export function GearTab({ target = null }: { target?: { id: number; n: number } 
         <section className="gear-stats" aria-label="Характеристики">
           <div className="gear-tabs">
             <button type="button" className={view === "stats" ? "on" : ""} onClick={() => setView("stats")}>Характеристики</button>
-            <button type="button" className={view === "amp" ? "on" : ""} onClick={() => setView("amp")}>Усиление</button>
+            {!wide && <button type="button" className={view === "amp" ? "on" : ""} onClick={() => setView("amp")}>Усиление</button>}
             <button type="button" className={view === "compare" ? "on" : ""} onClick={() => setView("compare")} disabled={build.sets.length < 2}>Сравнение наборов</button>
           </div>
-          {view === "amp" ? <AmpPanel cls={build.cls} level={build.level} set={active} titles={titles} all={all ?? null} onChange={change} />
-            : view === "stats" || build.sets.length < 2 ? <StatsPanel stats={stats} naked={naked} /> : <ComparePanel build={build} statsOf={statsOf} />}
+          {amp ? <AmpPanel cls={build.cls} level={build.level} set={active} titles={titles} all={all ?? null} onChange={change} />
+            : view === "compare" && build.sets.length >= 2 ? <ComparePanel build={build} statsOf={statsOf} /> : <StatsPanel stats={stats} naked={naked} />}
         </section>
+        {wide && <section className="gear-stats gear-amp-col" aria-label="Усиление">
+          <h4 className="gear-col-h">Усиление</h4>
+          <AmpPanel cls={build.cls} level={build.level} set={active} titles={titles} all={all ?? null} onChange={change} />
+        </section>}
       </div>
 
       {picking && all && <Picker all={all} slot={picking} cls={build.cls} level={build.level} onPick={(item) => put(picking, item)} onClose={() => setPicking(null)}
@@ -289,8 +309,8 @@ function StatCell({ name, s, other }: { name: string; s: StatMap; other?: StatMa
 }
 
 /** The chosen slot: the game's card of the item, its enchant and its manastones. */
-function SlotPanel({ slot, item, saved, stones, onEnchant, onStone, onReplace, onTakeOff, lower, onFuse, onUnfuse, onFuseStone }: {
-  slot: SlotKey; item: GearItem; saved: SavedSlot; stones: Stone[]; onEnchant(n: number): void; onStone(i: number, id: number | null): void;
+function SlotPanel({ slot, item, saved, stones, price, onEnchant, onStone, onReplace, onTakeOff, lower, onFuse, onUnfuse, onFuseStone }: {
+  slot: SlotKey; item: GearItem; saved: SavedSlot; stones: Stone[]; price: ItemCost | undefined; onEnchant(n: number): void; onStone(i: number, id: number | null): void;
   onReplace(): void; onTakeOff(): void;
   lower: GearItem | undefined; onFuse(): void; onUnfuse(): void; onFuseStone(i: number, id: number | null): void;
 }) {
@@ -323,6 +343,9 @@ function SlotPanel({ slot, item, saved, stones, onEnchant, onStone, onReplace, o
         <button type="button" className="btn" onClick={onTakeOff}>Снять</button>
       </div>
       <div className="gear-tune">
+        {price && <div className="gear-enchant gear-price"><span>Цена</span>
+          {(() => { const c = setCost([price]); return c.money.length ? c.money.map((x) => <MoneyChip key={x.key} m={x} />) : <em>не продаётся у торговцев</em>; })()}
+        </div>}
         <div className="gear-enchant">
           <span>Заточка</span>
           {canEnchant(item) ? <>
@@ -469,11 +492,15 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet, fuseFor }: {
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState("");
   const [grp, setGrp] = useState(fuseFor?.grp ?? "");
+  const [pvp, setPvp] = useState(false);
+  const [temp, setTemp] = useState(false);
+  const [pvpKnown, setPvpKnown] = useState(false);
   const [minLevel, setMinLevel] = useState(gearLevels(currentServer, level).from);
   const [maxLevel, setMaxLevel] = useState(level);
   const [limit, setLimit] = useState(PAGE);
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => { setLimit(PAGE); list.current?.scrollTo(0, 0); }, [slot, cls, minLevel, maxLevel, grade, grp, query]);
+  useEffect(() => { setLimit(PAGE); list.current?.scrollTo(0, 0); }, [slot, cls, minLevel, maxLevel, grade, grp, query, pvp, temp]);
+  useEffect(() => { gearHasPvp(all).then(setPvpKnown); }, [all]);
   const bound = (v: string) => Math.min(Math.max(Math.round(Number(v)) || 1, 1), level);
   const [rows, setRows] = useState<GearItem[] | null>(null);
   const [groups, setGroups] = useState<string[]>([]);
@@ -482,10 +509,10 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet, fuseFor }: {
   useEffect(() => {
     let alive = true;
     if (limit === PAGE) setRows(null); // a next page keeps the rows already shown
-    gearChoices(all, slot, { cls, levelMin: Math.min(minLevel, maxLevel), levelMax: Math.max(minLevel, maxLevel), grade, grp, query, limit })
+    gearChoices(all, slot, { cls, levelMin: Math.min(minLevel, maxLevel), levelMax: Math.max(minLevel, maxLevel), grade, grp, query, pvp, temp, limit })
       .then((r) => alive && setRows(fuseFor ? r.filter((i) => canFuse(fuseFor, i)) : r));
     return () => { alive = false; };
-  }, [all, slot, cls, minLevel, maxLevel, grade, grp, query, fuseFor, limit]);
+  }, [all, slot, cls, minLevel, maxLevel, grade, grp, query, pvp, temp, fuseFor, limit]);
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, [onClose]);
   const tip = useHoverTip(null);
   const summary = (i: GearItem) => {
@@ -512,6 +539,12 @@ function Picker({ all, slot, cls, level, onPick, onClose, onSet, fuseFor }: {
             options={[["Все", ""], ...groups.map((g): [string, string] => [groupName(g), g])]} />}
           <PickMenu id="gear-grade" label="Качество" text={grade ? gradeRu(grade) : "Качество"} lit={!!grade} value={grade} onPick={setGrade}
             options={[["Любое", ""], ...GRADES.map((g): [string, string] => [gradeRu(g), g])]} />
+          {!fuseFor && pvpKnown && <>
+            <button type="button" className={`bst-flt${temp ? " lit" : ""}`} aria-pressed={temp} onClick={() => setTemp(!temp)}
+              title="Только временные вещи (со сроком)">Временные</button>
+            <button type="button" className={`bst-flt${pvp ? " lit" : ""}`} aria-pressed={pvp} onClick={() => setPvp(!pvp)}
+              title="Только вещи с атакой или защитой в PvP">PvP</button>
+          </>}
           <label className="gear-level">Ур. от
             <input type="number" min={1} max={level} value={minLevel} aria-label="Уровень от" onChange={(e) => setMinLevel(bound(e.target.value))} />
             до
@@ -566,9 +599,9 @@ const DOLL_LAYOUT: { slot: SlotKey; area: string; hint: string }[] = [ // row by
   { slot: "shoes", area: "l6", hint: "icon_item_pl_shoes_c01" }, { slot: "belt", area: "r6", hint: "icon_item_belt_c01" },
 ];
 
-function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, onSwap, subBlocked }: {
+function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, onSwap, subBlocked, cost, worn }: {
   slots: SavedBuild["sets"][number]["slots"]; items: Map<number, GearItem>; stoneById: Map<number, Stone>; selected: SlotKey | null; onSlot(slot: SlotKey, filled: boolean): void; onTakeOff(slot: SlotKey): void;
-  canSwap: boolean; onSwap(): void; subBlocked: boolean;
+  canSwap: boolean; onSwap(): void; subBlocked: boolean; cost: ReturnType<typeof setCost>; worn: number;
 }) {
   const chosen = selected ? slots[selected] : undefined;
   const chosenItem = chosen ? items.get(chosen.id) : undefined;
@@ -602,10 +635,14 @@ function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, o
           );
         })}
       </div>
-      <div className="gear-doll-name">
-        {chosenItem ? <><small>{SLOT_NAME[selected!]}</small><b className={`g-${chosenItem.grade}`}>{chosenItem.name}</b></>
-          : <small>Нажми на слот: пустой откроет список вещей, занятый — заточку и камни.</small>}
-      </div>
+      {chosenItem && <div className="gear-doll-name"><small>{SLOT_NAME[selected!]}</small><b className={`g-${chosenItem.grade}`}>{chosenItem.name}</b></div>}
+      {worn > 0 && <div className="gear-cost" aria-label="Стоимость набора">
+        <div className="gear-cost-h">Стоимость набора <span>{worn - cost.notBought.length} из {worn}</span></div>
+        <div className="gear-cost-grid">
+          {cost.money.map((x) => <MoneyChip key={x.key} m={x} items />)}
+          {cost.notBought.length > 0 && <span className="gear-money x" title={`Не покупаются у торговцев:\n${cost.notBought.join("\n")}`}><i>?</i>{cost.notBought.length} шт.</span>}
+        </div>
+      </div>}
     </section>
   );
 }
@@ -723,4 +760,17 @@ function TitlePick({ titles, picked, onPick }: { titles: Title[]; picked: number
       )}
     </div>
   );
+}
+
+/** True while the window is wide enough for a fourth column (the «Усиление» one). */
+function useWide(): boolean {
+  const query = "(min-width: 1500px)";
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return wide;
 }

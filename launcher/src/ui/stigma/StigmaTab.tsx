@@ -23,6 +23,7 @@ import { EASE, Glide, Pop, row } from "../fx";
 import { useOpenRef } from "../map/placeLink";
 import { SkillText } from "../SkillText";
 import { pulseDb } from "../db/pulseDb";
+import kinahIcon from "../../assets/kinah.png";
 import "../bestiary/bestiary.css";
 import "./stigma.css";
 
@@ -118,10 +119,10 @@ export function StigmaTab() {
     drag: (id) => { window.clearTimeout(tipTimer.current); setTip(null); setDragging(id); },
   }), [focus]);
 
-  // «Только в клиенте» switch: on — the stigmas that pulse.db adds to the calculator's list show too; off — they are hidden
-  const [showClient, setShowClient] = useState(false);
-  const normal = view.stigmas.filter((s) => !s.advanced && (showClient || !s.onlyClient));
-  const loose = view.stigmas.filter((s) => s.advanced && !view.trees.some((t) => t.includes(s.id)) && (showClient || !s.onlyClient));
+  // the stigmas only the client has (pulse.db) are not listed: the calculator's list is the one players know
+  const normal = view.stigmas.filter((s) => !s.advanced && !s.onlyClient);
+  const loose = view.stigmas.filter((s) => s.advanced && !view.trees.some((t) => t.includes(s.id)) && !s.onlyClient);
+  const open = slotsAt(level);
   const shown = focus ? view.byId.get(focus) ?? null : null;
   const tipped = tip ? view.byId.get(tip.id) ?? null : null;
   const fromSlot = (e: DragEvent) => e.dataTransfer.types.includes(`${DRAG}-slot`);
@@ -146,10 +147,8 @@ export function StigmaTab() {
           <button type="button" className="btn" onClick={() => setLevel(level + 1)} disabled={level >= MAX_LEVEL} aria-label="Выше">+</button>
         </div>
         <span className="spacer" />
-        <label className="check stg-only" title="Показать только стигмы, которых нет в калькуляторе, а есть в клиенте">
-          <input type="checkbox" checked={showClient} onChange={(e) => setShowClient(e.target.checked)} />
-          <span className="box" /><span>Только в клиенте</span><em className="stg-only-n">{view.stigmas.filter((s) => s.onlyClient).length}</em>
-        </label>
+        <span className="stg-used" aria-label="Занято слотов">
+          Обычные <b>{pick.normal.length}/{open.normal}</b> Продвинутые <b>{pick.advanced.length}/{open.advanced}</b></span>
         <button type="button" className="btn" onClick={() => setPick(() => emptyPick())} disabled={!pick.normal.length && !pick.advanced.length}>
           <IconReset /> Снять все</button>
       </div>
@@ -165,8 +164,11 @@ export function StigmaTab() {
             <Slots kind="advanced" ids={pick.advanced} ctx={ctx} pick={pick} hands={hands} onDrop={drop} />
           </div>
           <div className="stg-win-cost" aria-label="Цена набора">
-            <span title="Осколки стигм"><Icon name={SHARD_ICON} size={18} /><Pop value={`${price.unknown ? "≈ " : ""}${fmt(price.shards)}`} /></span>
-            <span title="Очки Бездны"><img src={ui("ap")} alt="" width={18} height={18} /><Pop value={fmt(price.ap)} /></span>
+            {/* a currency the set does not need is not shown */}
+            {(price.shards > 0 || price.unknown) && <span title="Осколки стигм"><Icon name={SHARD_ICON} size={18} /><Pop value={`${price.unknown ? "≈ " : ""}${fmt(price.shards)}`} /></span>}
+            {price.ap > 0 && <span className="a" title="Очки Бездны"><img src={ui("ap")} alt="" width={18} height={18} /><Pop value={fmt(price.ap)} /></span>}
+            {price.kinah > 0 && <span className="k" title="Кинары"><img src={kinahIcon} alt="" width={18} height={18} /><Pop value={fmt(price.kinah)} /></span>}
+            {!price.shards && !price.ap && !price.kinah && !price.unknown && <span className="stg-cost-none">Окно пустое</span>}
           </div>
           <AnimatePresence>{say && <m.p className="stg-say" role="status" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{say}</m.p>}</AnimatePresence>
           <p className="stg-hint">Перетащи стигму в окно: нужные ей встанут сами. Обычная стигма займёт свободный продвинутый слот, если обычные заполнены. Чтобы снять, вытащи её из окна или нажми ×.</p>
