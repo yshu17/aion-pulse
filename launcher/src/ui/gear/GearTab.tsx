@@ -229,7 +229,7 @@ export function GearTab({ target = null }: { target?: { id: number; n: number } 
           <div className="gear-tabs">
             <button type="button" className={view === "stats" ? "on" : ""} onClick={() => setView("stats")}>Характеристики</button>
             {!wide && <button type="button" className={view === "amp" ? "on" : ""} onClick={() => setView("amp")}>Усиление</button>}
-            <button type="button" className={view === "compare" ? "on" : ""} onClick={() => setView("compare")} disabled={build.sets.length < 2}>Сравнение наборов</button>
+            <button type="button" className={view === "compare" ? "on" : ""} onClick={() => setView("compare")} disabled={build.sets.length < 2} title="Сравнение наборов">Сравнение</button>
           </div>
           {amp ? <AmpPanel cls={build.cls} level={build.level} set={active} titles={titles} all={all ?? null} onChange={change} />
             : view === "compare" && build.sets.length >= 2 ? <ComparePanel build={build} statsOf={statsOf} /> : <StatsPanel stats={stats} naked={naked} />}
@@ -260,7 +260,7 @@ function StatRow({ name, stats, naked, other }: { name: string; stats: StatMap; 
   const better = name === "attackdelay" || name === "boostcastingtime" ? diff < 0 : diff > 0;
   return (
     <div className="gear-stat">
-      <span>{statName(name)}</span>
+      <span title={statName(name)}>{statName(name)}</span>
       <b className={v !== base ? "up" : ""}>{fmt(v)}{pct}</b>
       {other && diff !== 0 && <em className={better ? "up" : "dn"}>{diff > 0 ? "+" : ""}{fmt(diff)}</em>}
     </div>
@@ -286,11 +286,11 @@ function ComparePanel({ build, statsOf }: { build: SavedBuild; statsOf(i: number
   return (
     <div className="gear-compare">
       <p className="dbt-note">Разница с активным набором «{build.sets[build.active].title}». Показаны только отличающиеся характеристики.</p>
-      <div className="gear-compare-grid" style={{ gridTemplateColumns: `minmax(150px, 1.2fr) repeat(${build.sets.length}, 1fr)` }}>
+      <div className="gear-compare-grid" style={{ gridTemplateColumns: `minmax(0, 1.2fr) repeat(${build.sets.length}, minmax(0, 1fr))` }}>
         <span />{build.sets.map((s, i) => <b key={i} className={i === build.active ? "on" : ""}>{s.title}</b>)}
         {rows.map((name) => (
           <div key={name} className="gear-compare-row" style={{ display: "contents" }}>
-            <span>{statName(name)}</span>
+            <span title={statName(name)}>{statName(name)}</span>
             {all.map((s, i) => <StatCell key={i} name={name} s={s} other={i === build.active ? undefined : all[build.active]} />)}
           </div>
         ))}
