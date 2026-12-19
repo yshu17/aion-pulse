@@ -3,8 +3,7 @@
 // clipboard as the game's place link (each click the next one), to paste in the chat.
 import { useEffect, useRef, useState } from "react";
 
-import { posLink, type GatherNode } from "../../core/map/gathering";
-import { plural } from "../../core/text";
+import { nodeTitle, posLink, type GatherNode } from "../../core/map/gathering";
 import { IconCheck, IconChevron, IconCopy, IconEye } from "../icons";
 import { gatherIcon } from "./mapData";
 import { copyText } from "../clipboard";
@@ -74,9 +73,10 @@ export function GatherPanel({ nodes, mapId, shown, onToggle, onClear, onCopied, 
                   return (
                     <li key={key} className={pressed ? "on" : ""}>
                       <button className="map-gather-toggle" aria-pressed={pressed} onClick={() => onToggle(n.id)}
-                        title={[`${n.level} – ${n.name}`, n.name_en, plural(n.points.length, "точка", "точки", "точек")].filter(Boolean).join(" · ")}>
+                        title={nodeTitle(n)}>
                         {src ? <img src={src} alt="" /> : <i />}
                         <span className="t"><span className="lvl">{n.level}</span> – {n.name}</span>
+                        {n.guess && <span className="map-gather-guess" aria-label="материал угадан">?</span>}
                         <span className="m">{n.points.length}</span>
                         <span className="eye" aria-hidden="true"><IconEye /></span>
                       </button>

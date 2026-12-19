@@ -150,6 +150,7 @@ button.map-gather:active:not(:disabled) { transform: translate(-50%, -50%) scale
 .map-gather-list img, .map-gather-list i { width: 32px; height: 32px; object-fit: contain; flex: none; }
 .map-gather-list .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-gather-list .lvl { color: var(--muted); font-variant-numeric: tabular-nums; }
+.map-gather-guess { flex: none; margin-left: -4px; padding: 0 4px; border-radius: 3px; font-size: 11px; line-height: 15px; color: var(--accent); border: 1px solid currentColor; }
 .map-gather-list .m { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .map-gather-list .eye { width: 16px; display: grid; place-items: center; color: var(--muted); opacity: .45; flex: none; }
 .map-gather-list li:hover .eye { opacity: .8; }

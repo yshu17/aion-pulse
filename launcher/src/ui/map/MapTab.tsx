@@ -13,6 +13,7 @@ import {
 import { FILTER_GROUPS, SIDES, toImage, Zone } from "../../core/map/zones";
 import { dotAt, nearestPoint, npcMarks, spawnGroups, SpawnPoint, Spawns, type NpcMark } from "../../core/map/spawns";
 import { CANVAS_FROM, NpcDots, type Circle } from "./NpcDots";
+import { GatherDots, type GatherDot } from "./GatherDots";
 import { metresText, plural } from "../../core/text";
 import { Glide } from "../fx";
 import { IconCart, IconChevron, IconClose, IconFilter, IconLeft, IconFit, IconMessage, IconMinus, IconNavigate, IconPlus, IconReset, IconSearch, IconTarget, IconUser } from "../icons";
@@ -245,20 +246,38 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
     if (!manyDots || !zone || level !== "zone" || (e.target as Element).closest("button, a, input")) return -1;
     return dotAt(dots, ...local(e), 9);
   };
+  // the gathering spots drawn on a canvas (many of them): the spot under the pointer, -1 for none
+  const gatherUnder = (e: React.PointerEvent | React.MouseEvent) => {
+    if (!manyGather || level !== "zone" || (e.target as Element).closest("button, a, input")) return -1;
+    return dotAt(gatherXY, ...local(e), gatherPx / 2);
+  };
   const hover = (e: React.PointerEvent) => {
-    if (!manyDots) return;
+    if (!manyDots && !manyGather) return;
     const onButton = !!(e.target as Element).closest("button, a, input");
     const i = onButton ? -1 : dotUnder(e);
-    if (i === hoverDot.current) return;
-    hoverDot.current = i;
-    (e.currentTarget as HTMLElement).style.cursor = i >= 0 ? "pointer" : "";
+    const g = onButton || i >= 0 ? -1 : gatherUnder(e);
+    const key = i >= 0 ? i : g >= 0 ? -2 - g : -1; // NPC dots 0…, gathering spots -2…
+    if (key === hoverDot.current) return;
+    hoverDot.current = key;
+    (e.currentTarget as HTMLElement).style.cursor = i >= 0 ? "pointer" : g >= 0 ? "copy" : "";
     if (i >= 0 && npcHere) setBubble({ x: dots[i][0], y: dots[i][1] - 10, text: markName(shownMarks[i]) });
-    else if (!onButton) setBubble(null); // over an icon its own bubble stays
+    else if (g >= 0) {
+      const { node } = gatherSpots[g];
+      setBubble({ x: gatherXY[g][0], y: gatherXY[g][1] - gatherPx / 2, text: `${node.level} – ${node.name}\nклик — копировать ссылку на точку` });
+    } else if (!onButton) setBubble(null); // over an icon its own bubble stays
+  };
+  const copyGather = (node: GatherNode, i: number) => {
+    if (!zone) return;
+    copyText(posLink(node.name, zone.map_id, node.points[i])).then((done) => {
+      notify(done ? `Метка «${node.name}» скопирована в буфер` : "Не удалось скопировать в буфер");
+    });
   };
   const clickDot = (e: React.MouseEvent) => {
     if (drag.current?.moved) return;
     const i = dotUnder(e);
+    const g = i >= 0 ? -1 : gatherUnder(e);
     if (i >= 0) clickMark(shownMarks[i]);
+    else if (g >= 0) copyGather(gatherSpots[g].node, gatherSpots[g].i);
     else if (openArea >= 0 && !(e.target as Element).closest("button, a, input")) setOpenArea(-1); // an empty place folds the opened zone back
   };
   const zoomTarget = useRef<number | null>(null);
@@ -390,6 +409,12 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
       .flatMap((n) => n.points.map(([gx, gy], i) => ({ node: n, i, at: toImage(zone, gx, gy) })));
   }, [zone, gather, gatherShown]);
   const gatherPx = Math.round(Math.max(18, Math.min(28, 14 + 4 * iconZoom)) * 1.25);
+  // more spots than CANVAS_FROM are drawn on one canvas (GatherDots); fewer stay buttons (keyboard, hover styles)
+  const manyGather = gatherSpots.length > CANVAS_FROM;
+  const gatherXY = useMemo((): [number, number][] => (manyGather && view ? gatherSpots.map((s) => toScreen(view, s.at[0], s.at[1])) : []),
+    [manyGather, gatherSpots, view]);
+  const gatherDots = useMemo((): GatherDot[] => gatherXY.map(([x, y], k) => ({ x, y, icon: gatherIcon(gatherSpots[k].node.icon) })),
+    [gatherXY, gatherSpots]);
   const [bubble, setBubble] = useState<{ x: number; y: number; text: string; side?: Side } | null>(null);
   // a short notice at the bottom of the map («Метка скопирована в буфер»)
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
@@ -771,7 +796,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
 
       <div className="map-body">
         <div ref={box} className={`map-view${dragging ? " dragging" : ""}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { showCoords(null); if (hoverDot.current >= 0) { hoverDot.current = -1; setBubble(null); } }} onContextMenu={onContextMenu} onClick={clickDot}>
+          onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { showCoords(null); if (hoverDot.current !== -1) { hoverDot.current = -1; setBubble(null); } }} onContextMenu={onContextMenu} onClick={clickDot}>
           <nav className="map-crumbs" aria-label="Где на карте">
             <button className={level === "world" && !region ? "on" : ""} onClick={() => { setLevel("world"); setRegion(null); }}>Атрея</button>
             {crumbRegion && <><i>/</i><button className={level === "world" ? "on" : ""} onClick={() => { setLevel("world"); setRegion(crumbRegion); }}>{world.regions[crumbRegion].title}</button></>}
@@ -810,7 +835,8 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
               </button>
             );
           })()}
-          {view && size && gatherSpots.map(({ node, i, at: [ix, iy] }) => {
+          {manyGather && size && <GatherDots dots={gatherDots} px={gatherPx} width={size.w} height={size.h} />}
+          {!manyGather && view && size && gatherSpots.map(({ node, i, at: [ix, iy] }) => {
             const [sx, sy] = toScreen(view, ix, iy);
             if (sx < -gatherPx || sy < -gatherPx || sx > size.w + gatherPx || sy > size.h + gatherPx) return null;
             const src = gatherIcon(node.icon);
@@ -819,12 +845,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
               <button key={`${node.id}:${node.layer ?? ""}:${i}`} className="map-gather" style={{ left: sx, top: sy, width: gatherPx, height: gatherPx }}
                 aria-label={`${node.level} – ${node.name}: копировать ссылку на точку`}
                 onPointerEnter={() => setBubble({ x: sx, y: sy - gatherPx / 2, text })} onPointerLeave={() => setBubble(null)}
-                onClick={() => {
-                  if (drag.current?.moved) return;
-                  copyText(posLink(node.name, zone.map_id, node.points[i])).then((done) => {
-                    notify(done ? `Метка «${node.name}» скопирована в буфер` : "Не удалось скопировать в буфер");
-                  });
-                }}>
+                onClick={() => { if (!drag.current?.moved) copyGather(node, i); }}>
                 {src ? <img src={src} alt="" draggable={false} /> : <i />}
               </button>
             );

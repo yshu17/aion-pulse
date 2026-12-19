@@ -3,12 +3,30 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { cleanText, placesIn } from "../chat/parser";
-import { Gathering, posLink, type NodeDrops } from "./gathering";
+import { Gathering, nodeTitle, posLink, type NodeDrops } from "./gathering";
 
 const ROOT = join(__dirname, "..", "..", "..", "..");
 const data = Gathering.parse(readFileSync(join(ROOT, "data", "maps", "gathering.json"), "utf-8"));
 
 describe("gathering nodes", () => {
+  it("has the Brusthonin south-east spots the client lists without a resource, marked as guessed", () => {
+    const { essence } = data.inZone("220050000", null); // Брустхонин
+    const titanium = essence.find((n) => n.name === "Титан")!;
+    expect(titanium.points.length).toBeGreaterThan(100);
+    expect(titanium.guess).toMatch(/угадан/);
+    const topaz = essence.find((n) => n.name === "Топаз")!, zircon = essence.find((n) => n.name === "Цирконий")!;
+    expect(topaz.points).toEqual(zircon.points); // one kind of spot, two resources: both get every spot
+    expect(topaz.guess).toMatch(/Цирконий/);
+    expect(essence.find((n) => n.name === "Карп")!.guess).toBeUndefined();
+  });
+
+  it("titles a node with its level, names, spots and the guess note", () => {
+    const node = { id: "1", name: "Титан", name_en: "Titanium", kind: "essence" as const, type: "Metal", level: 100,
+      icon: "", layer: null, points: [[1, 2], [3, 4]] as [number, number][] };
+    expect(nodeTitle(node)).toBe("100 – Титан · Titanium · 2 точки");
+    expect(nodeTitle({ ...node, name_en: "", guess: "Материал угадан" })).toBe("100 – Титан · 2 точки · Материал угадан");
+  });
+
   it("splits a zone's nodes into energy (essence) and aether gathering, by level", () => {
     const { essence, aether } = data.inZone("220040000", null); // Белуслан
     expect(essence.length).toBeGreaterThan(20);

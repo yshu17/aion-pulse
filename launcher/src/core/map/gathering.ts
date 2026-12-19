@@ -4,6 +4,8 @@
  * coordinates. Pure: JSON in, lists out; broken or missing JSON gives no nodes.
  */
 
+import { plural } from "../text";
+
 export interface GatherNode {
   id: string;
   name: string; // Russian, as the game
@@ -14,7 +16,15 @@ export interface GatherNode {
   icon: string; // file name without .png in data/maps/gathering
   layer: number | null; // the Abyss layer, null elsewhere
   points: [number, number][]; // game x, y
+  /** Set when the client lists these spots without a resource and the resource is guessed from the spot's kind
+   * (tools/import_typed_spots.py): the note to show. */
+  guess?: string;
 }
+
+/** The hint of a node's row: «100 – Титан · Titanium · 404 точки», then the guess note if any. */
+export const nodeTitle = (node: GatherNode) =>
+  [`${node.level} – ${node.name}`, node.name_en, plural(node.points.length, "точка", "точки", "точек"), node.guess]
+    .filter(Boolean).join(" · ");
 
 /** A spot as the game writes a place link in its chat: «[pos:Адамантит;220040000 1225.0 492.9 0.0 0]» (no map id prefix). */
 export const posLink = (name: string, mapId: string, [x, y]: [number, number]) =>
