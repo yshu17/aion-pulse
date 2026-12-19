@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse+ — gear calculator, gathering map and game database for Aion Empire and Aion Legacy</title>
+<meta name="description" content="Free Windows app for Aion players: gear calculator with weapon fusion, full gathering map, item database, stigma calculator, drop list, schedule and chat watcher. For the Aion Empire and Aion Legacy servers.">
+<meta name="keywords" content="Aion, Aion Empire, Aion Legacy, Aion gear calculator, Aion gathering map, Aion database, Aion stigma calculator, Aion weapon fusion, Aion drop list">
+<meta name="theme-color" content="#16141c">
+<link rel="canonical" href="https://yshu17.github.io/aion-pulse/en/">
+<link rel="alternate" hreflang="ru" href="https://yshu17.github.io/aion-pulse/">
+<link rel="alternate" hreflang="en" href="https://yshu17.github.io/aion-pulse/en/">
+<link rel="alternate" hreflang="x-default" href="https://yshu17.github.io/aion-pulse/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pulse+ — companion app for Aion Empire and Aion Legacy">
+<meta property="og:description" content="Gear calculator with weapon fusion, gathering map, game database, stigmas and chat. Free, for Windows.">
+<meta property="og:url" content="https://yshu17.github.io/aion-pulse/en/">
+<meta property="og:image" content="https://yshu17.github.io/aion-pulse/img/gear.png">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316141c'/%3E%3Cpath d='M9 23V9h7a4.5 4.5 0 0 1 0 9h-7' fill='none' stroke='%23ff8c1a' stroke-width='3'/%3E%3Cpath d='M22 19v6M19 22h6' stroke='%23ff8c1a' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Philosopher:wght@700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glightbox@3.3.0/dist/css/glightbox.min.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Pulse+","operatingSystem":"Windows 10, Windows 11","applicationCategory":"GameApplication","inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"downloadUrl":"https://github.com/yshu17/aion-pulse/releases/latest","screenshot":"https://yshu17.github.io/aion-pulse/img/gear.png","description":"Companion app for Aion Empire and Aion Legacy: gear calculator with weapon fusion, gathering map, game database, stigma calculator, drop list, schedule and chat watcher. The interface is in Russian."}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Is Pulse+ free?","acceptedAnswer":{"@type":"Answer","text":"Yes. The app is free and its source code is on GitHub."}},
+{"@type":"Question","name":"Is it a bot or a cheat?","acceptedAnswer":{"@type":"Answer","text":"No. Pulse+ does not control your character and does not change game files. For the chat it only reads Chat.log, which the game writes itself."}},
+{"@type":"Question","name":"Which servers are supported?","acceptedAnswer":{"@type":"Answer","text":"Aion Empire and Aion Legacy. Each server has its own database; the chat works on Aion Empire."}},
+{"@type":"Question","name":"How does it update?","acceptedAnswer":{"@type":"Answer","text":"Pulse+ checks GitHub for new versions and offers to update. Downloads are verified by SHA-256."}}]}
+</script>
+<style>
+:root{
+  --night:#16141c; --panel:#201d28; --panel-2:#272331; --line:#34303f;
+  --text:#ece8df; --muted:#a6a097; --ember:#ff8c1a; --ember-soft:#ffb766; --tide:#3fd1b5;
+  --r-lg:16px; --r-sm:8px;
+  --display:"Philosopher",Georgia,serif; --body:"Onest","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--night);color:var(--text);font:17px/1.6 var(--body)}
+img{max-width:100%;display:block}
+a{color:var(--ember-soft);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--ember-soft);outline-offset:3px;border-radius:4px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:12px;background:var(--panel);padding:8px 12px;z-index:9}
+svg.i{width:20px;height:20px;stroke-width:1.9;flex:none}
+
+/* top bar */
+.bar{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.logo{display:flex;align-items:center;font:700 24px var(--display);color:var(--text);text-decoration:none}
+.logo b{color:var(--ember)}
+.bar nav{display:flex;gap:26px;align-items:center}
+.bar nav a{color:var(--muted);text-decoration:none;font-size:15px}
+.bar nav a:hover{color:var(--text)}
+.bar .lang{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);padding:7px 12px;border-radius:999px;color:var(--text);font-weight:600}
+.bar .gh{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);padding:7px 14px;border-radius:999px;color:var(--text)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;padding:56px 0 40px}
+.hero h1{font:700 clamp(38px,6vw,76px)/1.02 var(--display);letter-spacing:-.01em;margin:0;max-width:14ch;text-wrap:balance}
+.hero .lead{font-size:20px;color:var(--muted);max-width:58ch;margin:0}
+.realms{display:flex;gap:10px;flex-wrap:wrap}
+.realm{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:5px 13px;border-radius:999px;background:var(--panel)}
+.realm::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.realm.e{color:var(--ember)}.realm.l{color:var(--tide)}
+.actions{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--ember);color:#1d1205;font-weight:700;font-size:17px;text-decoration:none;padding:15px 26px;border-radius:12px;transition:background .15s,transform .15s}
+.btn:hover{background:var(--ember-soft)}
+.btn:active{transform:translateY(1px)}
+.meta{color:var(--muted);font-size:14px}
+
+/* showcase: the one bold thing */
+.show{position:relative;margin-top:8px}
+.show::before{content:"";position:absolute;inset:8% 10% auto;height:70%;background:radial-gradient(closest-side,rgba(255,140,26,.22),transparent);filter:blur(40px);z-index:0;pointer-events:none}
+.tabs{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;width:max-content;max-width:100%}
+.tabs::-webkit-scrollbar{display:none}
+.tab{appearance:none;border:0;background:transparent;color:var(--muted);font:600 15px var(--body);padding:9px 13px;border-radius:10px;cursor:pointer;white-space:nowrap;display:inline-flex;gap:8px;align-items:center;transition:color .15s,background .15s}
+.tab:hover{color:var(--text)}
+.tab[aria-selected="true"]{background:var(--panel-2);color:var(--text);box-shadow:inset 0 -2px 0 var(--ember)}
+.tab .new{font-size:11px;font-weight:700;color:#1d1205;background:var(--ember);border-radius:5px;padding:1px 6px}
+.stage{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,9fr);gap:36px;align-items:start;margin-top:22px}
+.stage .copy h2{font:700 30px/1.15 var(--display);margin:0 0 14px}
+.stage .copy p{color:var(--muted);margin:0 0 12px}
+.stage .copy .note{color:var(--text);background:var(--panel);border-left:3px solid var(--ember);border-radius:0 var(--r-sm) var(--r-sm) 0;padding:10px 14px;font-size:15px}
+.frame{display:block;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;background:#0e0d12;box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
+.frame img{width:100%;height:auto}
+.panel[hidden]{display:none}
+.panel:not([hidden]){display:contents}
+.panel:not([hidden]) .frame{animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.zoom{display:inline-flex;gap:6px;align-items:center;color:var(--muted);font-size:14px;margin-top:4px}
+
+/* sections */
+section.block{padding:84px 0 0}
+.block > h2{font:700 clamp(28px,3.4vw,40px)/1.1 var(--display);margin:0 0 10px}
+.block > .sub{color:var(--muted);margin:0 0 30px;max-width:62ch}
+
+/* realms compare */
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.side header{display:flex;align-items:center;gap:10px;padding:18px 22px;font:700 22px var(--display)}
+.side.e header{color:var(--ember);border-bottom:2px solid var(--ember)}
+.side.l header{color:var(--tide);border-bottom:2px solid var(--tide)}
+.side dl{margin:0;padding:8px 22px 4px;display:grid;grid-template-columns:auto 1fr;gap:0 18px}
+.side dt,.side dd{margin:0;padding:11px 0;border-bottom:1px solid var(--line)}
+.side dt{color:var(--muted);font-size:15px}
+.side dd{font-weight:500}
+.side dl > :nth-last-child(-n+2){border-bottom:0}
+.side .no{color:var(--muted);font-weight:400}
+.side a.frame{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none}
+
+/* install */
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:s}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:24px}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:2px solid var(--ember);color:var(--ember);font:700 18px var(--display);margin-bottom:14px}
+.steps h3{margin:0 0 8px;font-size:18px}
+.steps p{margin:0;color:var(--muted);font-size:15px}
+code{font:14px Consolas,monospace;background:var(--panel-2);border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--text)}
+
+/* faq */
+.faq{max-width:780px}
+.faq details{border-bottom:1px solid var(--line)}
+.faq summary{list-style:none;cursor:pointer;padding:18px 0;font-weight:600;font-size:18px;display:flex;justify-content:space-between;gap:16px;align-items:center}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary svg{transition:transform .2s;color:var(--muted)}
+.faq details[open] summary svg{transform:rotate(45deg);color:var(--ember)}
+.faq details p{margin:0 0 18px;color:var(--muted);max-width:65ch}
+
+.final{margin:90px 0 0;padding:48px;border-radius:var(--r-lg);background:var(--panel);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+.final h2{font:700 32px/1.15 var(--display);margin:0}
+.final p{margin:6px 0 0;color:var(--muted)}
+footer{padding:40px 0 48px;color:var(--muted);font-size:14px;max-width:80ch}
+
+@media (max-width:600px){.tabs{flex-wrap:nowrap}}
+@media (max-width:900px){
+  .stage,.compare,.steps{grid-template-columns:1fr}
+  .bar nav a:not(.gh):not(.lang){display:none}
+  .final{padding:28px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .panel:not([hidden]) .frame{animation:none}
+  .btn,.tab,.faq summary svg{transition:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="bar">
+  <a class="logo" href="#" aria-label="Pulse+">Pulse<b>+</b></a>
+  <nav aria-label="Sections">
+    <a href="#show">Features</a>
+    <a href="#realms">Empire and Legacy</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
+    <a class="lang" href="../" hreflang="ru" lang="ru" aria-label="Русская версия"><i data-lucide="languages" class="i"></i>RU</a>
+    <a class="gh" href="https://github.com/yshu17/aion-pulse"><i data-lucide="github" class="i"></i>GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<div class="hero">
+  <div class="realms"><span class="realm e">Aion Empire</span><span class="realm l">Aion Legacy</span></div>
+  <h1>Everything for Aion in one window next to the game</h1>
+  <p class="lead">Gear calculator with weapon fusion, gathering map, game database, stigmas and chat. A free Windows app. The interface is in Russian.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/yshu17/aion-pulse/releases/latest"><i data-lucide="download" class="i"></i>Download Pulse+.exe</a>
+    <span class="meta">Windows 10 and 11 · open source · updates itself</span>
+  </div>
+</div>
+
+<div class="show" id="show">
+  <div class="tabs" role="tablist" aria-label="Pulse+ features">
+    <button class="tab" role="tab" id="t-fuse" aria-controls="p-fuse" aria-selected="true"><i data-lucide="swords" class="i"></i>Weapon fusion</button>
+    <button class="tab" role="tab" id="t-gather" aria-controls="p-gather" aria-selected="false" tabindex="-1"><i data-lucide="map" class="i"></i>Gathering map <span class="new">new</span></button>
+    <button class="tab" role="tab" id="t-chat" aria-controls="p-chat" aria-selected="false" tabindex="-1"><i data-lucide="message-square" class="i"></i>Chat</button>
+    <button class="tab" role="tab" id="t-db" aria-controls="p-db" aria-selected="false" tabindex="-1"><i data-lucide="book-open" class="i"></i>Database</button>
+    <button class="tab" role="tab" id="t-stigma" aria-controls="p-stigma" aria-selected="false" tabindex="-1"><i data-lucide="sparkles" class="i"></i>Stigmas</button>
+    <button class="tab" role="tab" id="t-npc" aria-controls="p-npc" aria-selected="false" tabindex="-1"><i data-lucide="skull" class="i"></i>NPCs and drops</button>
+    <button class="tab" role="tab" id="t-sched" aria-controls="p-sched" aria-selected="false" tabindex="-1"><i data-lucide="calendar-clock" class="i"></i>Schedule</button>
+  </div>
+
+  <div class="stage">
+    <div class="panel" role="tabpanel" id="p-fuse" aria-labelledby="t-fuse">
+      <div class="copy">
+        <h2>Weapon fusion in the gear calculator</h2>
+        <p>A two-handed weapon fuses with a lower one of the same kind and no higher level: +10% of its attack, all its bonuses and manastones.</p>
+        <p>The rules are checked against fusions made in the game. Enchanting, manastones, sets, buffs and up to four builds are there too.</p>
+      </div>
+      <a class="frame glightbox" href="../img/fusion.gif" data-gallery="show"><img src="../img/fusion.gif" width="900" height="811" alt="Fusing two spears: attack 251-467 (+34)"></a>
+    </div>
+    <div class="panel" role="tabpanel" id="p-gather" aria-labelledby="t-gather" hidden>
+      <div class="copy">
+        <h2>Full gathering map</h2>
+        <p>Every gathering spot from the game client: 20 zones, 19,540 spots and 169 materials on Empire, 18 zones on Legacy.</p>
+        <p>Turn each material on by itself. Each row shows its spot count and a link to the material in the database.</p>
+        <p class="note"><b>New:</b> south-east Brusthonin, with eleven more materials and their spots.</p>
+      </div>
+      <a class="frame glightbox" href="../img/gathering.gif" data-gallery="show"><img src="../img/gathering.gif" width="960" height="579" loading="lazy" alt="Beluslan gathering map: materials turned on one by one"></a>
+    </div>
+    <div class="panel" role="tabpanel" id="p-chat" aria-labelledby="t-chat" hidden>
+      <div class="copy">
+        <h2>Chat and group search</h2>
+        <p>Keywords and marked items in the group search channel: a sound, a notification and an Accept button.</p>
+        <p>The app only reads the game's <code>Chat.log</code>. Works on Aion Empire.</p>
+      </div>
+      <a class="frame glightbox" href="../img/chat.gif" data-gallery="show"><img src="../img/chat.gif" width="960" height="579" loading="lazy" alt="Pulse+ chat: matches in group search"></a>
+    </div>
+    <div class="panel" role="tabpanel" id="p-db" aria-labelledby="t-db" hidden>
+      <div class="copy">
+        <h2>Game database</h2>
+        <p>Items, quests, recipes and vendors from the client. Search by name, ID or description.</p>
+        <p>From an item card, go straight to the gear calculator or the map.</p>
+      </div>
+      <a class="frame glightbox" href="../img/database.png" data-gallery="show"><img src="../img/database.png" width="1360" height="820" loading="lazy" alt="Aion database: item card"></a>
+    </div>
+    <div class="panel" role="tabpanel" id="p-stigma" aria-labelledby="t-stigma" hidden>
+      <div class="copy">
+        <h2>Stigma calculator</h2>
+        <p>The stigma tree of your class. Drag a stigma into a slot and the ones it needs are placed for you.</p>
+      </div>
+      <a class="frame glightbox" href="../img/stigma.png" data-gallery="show"><img src="../img/stigma.png" width="1360" height="820" loading="lazy" alt="Aion stigma calculator"></a>
+    </div>
+    <div class="panel" role="tabpanel" id="p-npc" aria-labelledby="t-npc" hidden>
+      <div class="copy">
+        <h2>NPCs, monsters and drops</h2>
+        <p>Monsters and NPCs with map spots and loot. The drop list shows who drops an item and at what chance.</p>
+      </div>
+      <a class="frame glightbox" href="../img/npc.png" data-gallery="show"><img src="../img/npc.png" width="1360" height="820" loading="lazy" alt="Aion NPCs and monsters on the map"></a>
+    </div>
+    <div class="panel" role="tabpanel" id="p-sched" aria-labelledby="t-sched" hidden>
+      <div class="copy">
+        <h2>Schedule</h2>
+        <p>Sieges, cooldowns and arenas across the week.</p>
+      </div>
+      <a class="frame glightbox" href="../img/schedule.png" data-gallery="show"><img src="../img/schedule.png" width="1360" height="820" loading="lazy" alt="Aion siege and event schedule"></a>
+    </div>
+  </div>
+</div>
+
+<section class="block" id="realms">
+  <h2>Aion Empire and Aion Legacy</h2>
+  <p class="sub">Pick your server on first launch. Each has its own database, and you can switch in the settings.</p>
+  <div class="compare">
+    <article class="side e">
+      <header><i data-lucide="crown" class="i"></i>Aion Empire</header>
+      <dl>
+        <dt>Chat</dt><dd>yes</dd>
+        <dt>Map and database</dt><dd>whole client</dd>
+        <dt>Calculators</dt><dd>all levels</dd>
+        <dt>Schedule</dt><dd>sieges, cooldowns, arenas</dd>
+      </dl>
+      <a class="frame glightbox" href="../img/gear.png" data-gallery="realms"><img src="../img/gear.png" width="1360" height="820" loading="lazy" alt="Pulse+ on Aion Empire: gear calculator"></a>
+    </article>
+    <article class="side l">
+      <header><i data-lucide="shield" class="i"></i>Aion Legacy</header>
+      <dl>
+        <dt>Chat</dt><dd class="no">no</dd>
+        <dt>Map and database</dt><dd>Legacy client up to level 50</dd>
+        <dt>Calculators</dt><dd>up to level 50</dd>
+        <dt>Schedule</dt><dd>basic</dd>
+      </dl>
+      <a class="frame glightbox" href="../img/legacy-map.jpg" data-gallery="realms"><img src="../img/legacy-map.jpg" width="1360" height="820" loading="lazy" alt="Pulse+ on Aion Legacy: world map"></a>
+    </article>
+  </div>
+</section>
+
+<section class="block" id="install">
+  <h2>Install in three steps</h2>
+  <p class="sub">No sign-up and no game account login.</p>
+  <ol class="steps">
+    <li><h3>Download</h3><p>Get <a href="https://github.com/yshu17/aion-pulse/releases/latest">Pulse+.exe</a> from the latest release and run it.</p></li>
+    <li><h3>Pick a server</h3><p>The app downloads its database (Empire about 21 MB, Legacy about 17 MB) and the maps once, about 140 MB.</p></li>
+    <li><h3>Turn on the chat</h3><p>Empire only: set <code>g_chatlog = "1"</code> in <code>system.cfg</code>, choose the game folder and press Start.</p></li>
+  </ol>
+</section>
+
+<section class="block" id="faq">
+  <h2>FAQ</h2>
+  <div class="faq">
+    <details><summary>Is Pulse+ free?<i data-lucide="plus" class="i"></i></summary><p>Yes. The app is free and its source code is on GitHub.</p></details>
+    <details><summary>Is it a bot or a cheat?<i data-lucide="plus" class="i"></i></summary><p>No. Pulse+ does not control your character and does not change game files. For the chat it only reads <code>Chat.log</code>, which the game writes itself.</p></details>
+    <details><summary>Why is there no chat on Legacy?<i data-lucide="plus" class="i"></i></summary><p>The chat is supported on Aion Empire only for now. The map, database, calculators and schedule work on Legacy.</p></details>
+    <details><summary>How does it update?<i data-lucide="plus" class="i"></i></summary><p>Pulse+ checks GitHub for new versions and offers to update. The update file is verified by SHA-256.</p></details>
+  </div>
+</section>
+
+<div class="final">
+  <div><h2>Try it in your next game session</h2><p>Free, for Windows 10 and 11. Russian interface.</p></div>
+  <a class="btn" href="https://github.com/yshu17/aion-pulse/releases/latest"><i data-lucide="download" class="i"></i>Download Pulse+.exe</a>
+</div>
+</main>
+
+<footer>Pulse+ is a free open-source app. It is not affiliated with the Aion developers or the server administrations. <a href="https://github.com/yshu17/aion-pulse">Source code on GitHub</a></footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/glightbox@3.3.0/dist/js/glightbox.min.js"></script>
+<script>
+  if (window.lucide) lucide.createIcons({ attrs: { class: "i" } });
+  if (window.GLightbox) GLightbox({ selector: ".glightbox", touchNavigation: true, loop: true });
+
+  // tabs: click, arrows, Home/End
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function pick(tab, focus) {
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+    if (focus) tab.focus();
+    tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => pick(t));
+    t.addEventListener("keydown", e => {
+      const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (k === undefined) return;
+      e.preventDefault();
+      pick(tabs[(k + tabs.length) % tabs.length], true);
+    });
+  });
+</script>
+</body>
+</html>

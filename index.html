@@ -8,6 +8,9 @@
 <meta name="keywords" content="Aion, Aion Empire, Aion Legacy, калькулятор экипировки Aion, карта сбора Aion, база данных Aion, калькулятор стигм, совмещение оружия Aion, DropList Aion">
 <meta name="theme-color" content="#16141c">
 <link rel="canonical" href="https://yshu17.github.io/aion-pulse/">
+<link rel="alternate" hreflang="ru" href="https://yshu17.github.io/aion-pulse/">
+<link rel="alternate" hreflang="en" href="https://yshu17.github.io/aion-pulse/en/">
+<link rel="alternate" hreflang="x-default" href="https://yshu17.github.io/aion-pulse/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Pulse+ — помощник для Aion Empire и Aion Legacy">
 <meta property="og:description" content="Калькулятор экипировки с совмещением оружия, карта сбора ресурсов, база данных игры, стигмы и чат. Бесплатно, для Windows.">
@@ -54,6 +57,7 @@ svg.i{width:20px;height:20px;stroke-width:1.9;flex:none}
 .bar nav{display:flex;gap:26px;align-items:center}
 .bar nav a{color:var(--muted);text-decoration:none;font-size:15px}
 .bar nav a:hover{color:var(--text)}
+.bar .lang{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);padding:7px 12px;border-radius:999px;color:var(--text);font-weight:600}
 .bar .gh{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);padding:7px 14px;border-radius:999px;color:var(--text)}
 
 /* hero */
@@ -135,7 +139,7 @@ footer{padding:40px 0 48px;color:var(--muted);font-size:14px;max-width:80ch}
 @media (max-width:600px){.tabs{flex-wrap:nowrap}}
 @media (max-width:900px){
   .stage,.compare,.steps{grid-template-columns:1fr}
-  .bar nav a:not(.gh){display:none}
+  .bar nav a:not(.gh):not(.lang){display:none}
   .final{padding:28px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -155,6 +159,7 @@ footer{padding:40px 0 48px;color:var(--muted);font-size:14px;max-width:80ch}
     <a href="#realms">Empire и Legacy</a>
     <a href="#install">Установка</a>
     <a href="#faq">Вопросы</a>
+    <a class="lang" href="en/" hreflang="en" lang="en" aria-label="English version"><i data-lucide="languages" class="i"></i>EN</a>
     <a class="gh" href="https://github.com/yshu17/aion-pulse"><i data-lucide="github" class="i"></i>GitHub</a>
   </nav>
 </header>
