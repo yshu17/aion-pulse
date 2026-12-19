@@ -12,7 +12,7 @@ import { buffAt, calcStats, canEnchant, canStone, stoneSlots, display, isPercent
   type ScrollData, type SlotKey, type StatMap, type Stone } from "../../core/gear/engine";
 import { CLASSES, PANEL, SLOT_NAME, groupName, statName } from "../../core/gear/labels";
 import { gearChoices, gearGroups, gearHasPvp, gearItem, gearPrices, gearSets, gearStones, gearTitles, slotFor } from "../../core/db/gear";
-import { setCost, type ItemCost } from "../../core/gear/cost";
+import { costSummary, setCost, type ItemCost } from "../../core/gear/cost";
 import { MoneyChip } from "./Money";
 import { effectLines } from "../../core/gear/tips";
 import { canFuse, fusionAdds, fusionGain } from "../../core/gear/fusion";
@@ -606,6 +606,7 @@ function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, o
   const chosen = selected ? slots[selected] : undefined;
   const chosenItem = chosen ? items.get(chosen.id) : undefined;
   const tip = useHoverTip(null);
+  const summary = costSummary(worn, cost);
   return (
     <section className="gear-doll" aria-label="Экипировка">
       {tip.box}
@@ -636,11 +637,10 @@ function Doll({ slots, items, stoneById, selected, onSlot, onTakeOff, canSwap, o
         })}
       </div>
       {chosenItem && <div className="gear-doll-name"><small>{SLOT_NAME[selected!]}</small><b className={`g-${chosenItem.grade}`}>{chosenItem.name}</b></div>}
-      {worn > 0 && <div className="gear-cost" aria-label="Стоимость набора">
-        <div className="gear-cost-h">Стоимость набора <span>{worn - cost.notBought.length} из {worn}</span></div>
+      {summary && <div className="gear-cost" aria-label="Стоимость набора">
+        <div className="gear-cost-h">Стоимость набора <span title={summary.tip || undefined}>{summary.counter}</span></div>
         <div className="gear-cost-grid">
-          {cost.money.map((x) => <MoneyChip key={x.key} m={x} items />)}
-          {cost.notBought.length > 0 && <span className="gear-money x" title={`Не покупаются у торговцев:\n${cost.notBought.join("\n")}`}><i>?</i>{cost.notBought.length} шт.</span>}
+          {summary.money.map((x) => <MoneyChip key={x.key} m={x} items />)}
         </div>
       </div>}
     </section>

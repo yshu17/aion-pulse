@@ -1,9 +1,12 @@
 """Temporary icon of Pulse+.exe: a dark rounded tile with the orange pulse line of Pulse's accent.
 
 Draws at 1024 px and scales down, so the small sizes stay smooth. Writes pulse.ico (16 to 256 px) next to this file.
-Usage: python tools/single_exe/make_icon.py
+Usage: python tools/single_exe/make_icon.py [--png PATH]
+--png also writes the 1024 px picture, the source of the launcher's window and taskbar icons:
+    npx tauri icon PATH   (in launcher/)
 """
 
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -45,6 +48,8 @@ def main() -> None:
 
     out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     out.paste(base, (0, 0), mask)
+    if "--png" in sys.argv:
+        out.save(sys.argv[sys.argv.index("--png") + 1])
     final = out.resize((256, 256), Image.LANCZOS)
     final.save(HERE / "pulse.ico", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
     final.save(HERE / "pulse_preview.png")

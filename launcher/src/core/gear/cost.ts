@@ -8,6 +8,11 @@
  * special-currency goods cost coins, plain goods cost kinah at the game's buy window price (core/bestiary/stock.ts).
  * `money` lists only the currencies with a count above 0, in the order Abyss points, kinah, medals, coins; each names
  * the pieces that need it. `notBought` names the pieces no merchant sells or the client has no price for.
+ *
+ *     costSummary(worn, cost) -> { counter, tip, money } | null
+ *
+ * What the «Стоимость набора» block shows: null when no piece is sold for any currency (no block at all), otherwise
+ * "bought of worn" and a tooltip naming the pieces nobody sells ("" when all are sold).
  */
 
 import { gamePrice } from "../bestiary/stock";
@@ -52,4 +57,10 @@ export function setCost(items: ItemCost[]): { money: Money[]; notBought: string[
     if (!paid && !notBought.includes(it.name)) notBought.push(it.name);
   }
   return { money: [ap, kinah, ...medals.values(), ...coins.values()].filter((m) => m.count > 0), notBought };
+}
+
+export function costSummary(worn: number, cost: { money: Money[]; notBought: string[] }): { counter: string; tip: string; money: Money[] } | null {
+  if (worn <= 0 || cost.money.length === 0) return null;
+  const tip = cost.notBought.length ? `Не покупаются у торговцев:\n${cost.notBought.join("\n")}` : "";
+  return { counter: `${worn - cost.notBought.length} из ${worn}`, tip, money: cost.money };
 }

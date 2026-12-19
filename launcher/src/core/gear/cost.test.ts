@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { setCost, type ItemCost } from "./cost";
+import { costSummary, setCost, type ItemCost } from "./cost";
 
 const item = (over: Partial<ItemCost>): ItemCost => ({
   id: 1, name: "Вещь", kinds: [], price: 0, ap: 0, abyssItem: null, abyssName: "", abyssIcon: "", abyssCount: 0,
@@ -33,5 +33,17 @@ describe("the cost of a gear set", () => {
   it("counts an item worn twice (two rings) twice", () => {
     const ring = item({ id: 7, name: "Кольцо", kinds: ["trade_info"], price: 1000 });
     expect(setCost([ring, ring]).money[0]).toMatchObject({ key: "kinah", count: 2420, items: ["Кольцо"] });
+  });
+});
+
+describe("costSummary", () => {
+  it("is null when nothing of the set is sold for any currency", () => {
+    expect(costSummary(2, { money: [], notBought: ["Копье Тахабаты", "Щит"] })).toBeNull();
+  });
+  it("counts the bought pieces and names the rest for the tooltip", () => {
+    const money = [{ key: "kinah", name: "Кинары", icon: "", count: 100, items: ["Меч"] }];
+    expect(costSummary(3, { money, notBought: ["Копье Тахабаты"] }))
+      .toEqual({ counter: "2 из 3", tip: "Не покупаются у торговцев:\nКопье Тахабаты", money });
+    expect(costSummary(1, { money, notBought: [] })?.tip).toBe("");
   });
 });

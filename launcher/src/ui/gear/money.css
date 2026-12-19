@@ -3,5 +3,3 @@
 .gear-money img, .gear-money .icon { border-radius: 3px; flex: none; display: block; }
 .gear-money b { font-weight: 700; }
 .gear-money.a b { color: var(--cur-ap); } .gear-money.k b { color: var(--cur-kinah); }
-.gear-money.x { color: #a6a9c9; border-style: dashed; }
-.gear-money.x i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #6d70a0; display: grid; place-items: center; font-style: normal; font-size: 11px; }
