@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://yshu17.github.io/aion-pulse/sitemap.xml
