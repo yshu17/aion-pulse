@@ -7,7 +7,6 @@
  *   tabLabel(id) -> string      what a screen is called
  *   menuOf(id) -> string|null   the menu a screen lies in, null for a plain tab
  *   LIVE_TABS                   the screens that exist; the others say «будет следующей»
- *   BETA                        the tabs and screens still being tested: a small «beta» mark is drawn beside their name
  *   ALPHA                       the tabs that are only tried out (DropList): an «alpha» mark, the data may be rough
  */
 
@@ -33,12 +32,6 @@ export const LIVE_TABS = ["Чат", "Карта", "NPC", "Расписание",
 
 /** DropList (docs/concepts/droplist/DROPLIST-ALPHA.md): chances of an open emulator, not of the game. */
 export const ALPHA: ReadonlySet<string> = new Set(["DropList"]);
-
-/** «db» is the whole menu (every section of «База данных»), «calc:Экипировка» is one screen of «Калькуляторы». */
-export const BETA: ReadonlySet<string> = new Set(["db", "calc:Экипировка", "calc:Стигмы"]);
-
-/** A screen is beta by itself or because the menu it lies in is: the id of a «db:…» section counts as «db». */
-export const isBeta = (id: string): boolean => BETA.has(id) || BETA.has(id.split(":")[0]);
 
 const owner = (id: string): TopTab | undefined =>
   TOP.flat().find((tab) => tab.id === id || tab.menu?.some((g) => g.items.some((s) => s.id === id)));

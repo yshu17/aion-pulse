@@ -8,6 +8,8 @@
 
 import { normalize } from "../chat/matcher";
 import { pyHypot } from "../py";
+import { plural } from "../text";
+import { standing, walkRoutes, type Route, type WalkRow } from "./routes";
 
 export type SpawnPoint = [number, number, number]; // game x, game y, game z
 
@@ -18,11 +20,19 @@ export interface SpawnFound {
   total: number;
 }
 
+export interface Walking {
+  routes: Route[];
+  stands: [number, number][]; // places of the same name outside every walk
+  points: SpawnPoint[]; // every place of the name
+}
+
 export class Spawns {
   private byNpc = new Map<string, Map<string, SpawnPoint[]>>();
   private search_: { npc: string; text: string }[] = [];
   private spOnly_: Set<string>;
   private deco_: Set<string>;
+  private monsters_: Set<string>;
+  private walks_ = new Map<string, Walking>();
   private decoByZone = new Map<string, { npc: string; x: number; y: number }[]>();
 
   constructor(
@@ -30,7 +40,9 @@ export class Spawns {
     private rawZones: Record<string, [string, number, number, number][]>,
     rawSpOnly: string[] = [],
     rawDeco: string[] = [],
+    rawMonsters: string[] = [],
   ) {
+    this.monsters_ = new Set(rawMonsters);
     this.deco_ = new Set(rawDeco);
     const zones = rawZones;
     this.spOnly_ = new Set(rawSpOnly);
@@ -50,7 +62,7 @@ export class Spawns {
   static parse(text: string | null): Spawns {
     try {
       const data = text ? JSON.parse(text) : null;
-      return new Spawns(data?.names ?? {}, data?.zones ?? {}, data?.sp_only ?? [], data?.deco ?? []);
+      return new Spawns(data?.names ?? {}, data?.zones ?? {}, data?.sp_only ?? [], data?.deco ?? [], data?.monsters ?? []);
     } catch {
       return new Spawns({}, {});
     }
@@ -76,6 +88,37 @@ export class Spawns {
         .sort((a, b) => b.count - a.count || a.map_id.localeCompare(b.map_id));
       return { npc, name: this.names[npc], zones, total: zones.reduce((sum, z) => sum + z.count, 0) };
     });
+  }
+
+  /** The walks of the NPCs of this one's name in a zone (core/map/routes.ts); empty for monsters and for NPCs that stand. */
+  walks(npc: string, mapId: string): Route[] {
+    return this.walking(npc, mapId).routes;
+  }
+
+  /** «3 НПС · 2 маршрута», said of a walking NPC in place of its number of points; "" for one that does not walk. */
+  walkText(npc: string, mapId: string): string {
+    const { routes, stands } = this.walking(npc, mapId);
+    if (!routes.length) return "";
+    const way = routes.length === 1 ? `маршрут ${routes[0].metres} м` : plural(routes.length, "маршрут", "маршрута", "маршрутов");
+    return `${routes.length + stands.length} НПС · ${way}`;
+  }
+
+  walking(npc: string, mapId: string): Walking {
+    const name = this.names[npc] ?? "";
+    const key = `${mapId} ${name}`;
+    let have = this.walks_.get(key);
+    if (!have) {
+      const rows: WalkRow[] = [];
+      const points: SpawnPoint[] = [];
+      for (const [id, x, y, z] of this.rawZones[mapId] ?? []) {
+        if (this.names[id] !== name || this.monsters_.has(id)) continue;
+        rows.push({ name, kind: "", x, y });
+        points.push([x, y, z]);
+      }
+      const routes = walkRoutes(rows);
+      this.walks_.set(key, (have = { routes, stands: routes.length ? standing(rows) : [], points }));
+    }
+    return have;
   }
 
   /** The points of an NPC in a zone. */

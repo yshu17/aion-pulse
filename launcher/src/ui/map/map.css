@@ -76,7 +76,7 @@ button.world-zone-name:active:not(:disabled) { transform: translate(-50%, -50%) 
 .map-zoom button:focus-visible, .map-locate:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* the right panel */
-.map-panel { width: 360px; flex: none; min-height: 0; overflow-y: auto; border-radius: var(--card-radius); border: 1px solid var(--border);
+.map-panel { width: 360px; flex: none; min-height: 0; overflow-x: hidden; overflow-y: auto; border-radius: var(--card-radius); border: 1px solid var(--border);
   background: var(--surface); scrollbar-width: thin; }
 .map-card { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 10px; animation: pop-in var(--t) var(--ease-out); }
 .map-card h2 { margin: 0; font-size: 22px; line-height: 1.2; }
@@ -113,8 +113,8 @@ button.world-zone-name:active:not(:disabled) { transform: translate(-50%, -50%) 
 .map-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
 .map-link:hover { text-decoration: underline; }
 .map-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
-.map-npc-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.map-npc-links .btn { display: inline-flex; align-items: center; gap: 6px; }
+.map-npc-links { display: flex; flex-direction: column; gap: 8px; }
+.map-npc-links .btn { gap: 9px; }
 .map-hint p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
 /* «Сбор» (GatherPanel.tsx): gathering nodes under the card, two folding sections; their spots on the map */
@@ -209,7 +209,7 @@ button.map-gather:active:not(:disabled) { transform: translate(-50%, -50%) scale
 @media (prefers-reduced-motion: reduce) { .world-zone-icon { transition: none; } }
 
 /* the search's list: this map's matches and NPCs / monsters of every zone */
-.map-results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; max-height: 420px; overflow-y: auto; padding: 6px;
+.map-results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; max-height: 420px; overflow-x: hidden; overflow-y: auto; padding: 6px;
   background: var(--pop-bg); border: 1px solid var(--pop-border); border-radius: var(--r-pop); box-shadow: var(--pop-shadow);
   animation: pop-in var(--t) var(--ease-out); scrollbar-width: thin; }
 .map-results-head { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text); }
@@ -298,3 +298,16 @@ button.map-deco:active:not(:disabled) { transform: translate(-50%, -50%) scale(1
 .map-near .t .side-badge.side-light { color: #b9ee4e; }
 .map-near .t .side-badge.side-dark { color: #cfe5ff; }
 .map-near .t .side-badge.side-both { color: #a9aeb8; }
+
+/* the walk of the searched NPC (Routes.tsx): its paths and a walking figure on each */
+.map-routes { z-index: 3; position: absolute; left: 0; top: 0; pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map-routes .glow { stroke: rgba(255, 138, 61, .3); stroke-width: 14; }
+.map-routes .edge { stroke: rgba(20, 20, 24, .85); stroke-width: 8; }
+.map-routes .line { stroke: #ff9d57; stroke-width: 4; }
+.map-routes .stand { fill: #ff3aa8; stroke: #fff; stroke-width: 2; }
+.map-routes .steps { stroke: #fff; stroke-width: 2.5; stroke-dasharray: 2 14; animation: map-walk 1.2s linear infinite; }
+@keyframes map-walk { to { stroke-dashoffset: -16; } }
+@media (prefers-reduced-motion: reduce) { .map-routes .steps { animation: none; } }
+.map-walker { z-index: 3; position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 3px; border-radius: 50%; border: 2px solid #fff; background: #ff8a3d; box-shadow: 0 1px 6px rgba(0, 0, 0, .7); cursor: pointer; }
+.map-walker svg { display: block; width: 100%; height: 100%; fill: none; stroke: #1c1d23; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.map-walker circle { fill: #1c1d23; }

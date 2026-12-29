@@ -13,7 +13,7 @@
 .gear-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; gap: 14px; }
 .gear-body.wide { grid-template-columns: 300px minmax(460px, 560px) 340px minmax(320px, 1fr); }
 .gear-col-h { margin: 0; padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--border); }
-.gear-doll, .gear-item, .gear-stats { min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scrollbar-width: thin; }
+.gear-doll, .gear-item, .gear-stats { min-height: 0; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scrollbar-width: thin; }
 .gear-doll { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; align-content: start;
   background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--accent) 6%, var(--surface)), var(--surface)); }
 .gear-slot { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
@@ -74,7 +74,7 @@
   padding: 14px; border: 1px solid var(--border-control); border-radius: 16px; background: var(--surface); box-shadow: var(--pop-shadow); }
 .gear-picker-head { display: flex; align-items: center; } .gear-picker-head b { font-size: 16px; }
 .gear-picker-head .btn { width: 32px; padding: 0; } .gear-picker-head svg { width: 14px; height: 14px; }
-.gear-choices { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; border: 1px solid var(--border); border-radius: 12px; scrollbar-width: thin; }
+.gear-choices { list-style: none; margin: 0; padding: 0; overflow-x: hidden; overflow-y: auto; flex: 1; border: 1px solid var(--border); border-radius: 12px; scrollbar-width: thin; }
 .gear-choices li > button { width: 100%; display: grid; grid-template-columns: 34px 32px minmax(0, 1.6fr) 110px minmax(0, 1fr); align-items: center; gap: 10px;
   padding: 6px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .gear-choices li > button:hover { background: var(--surface-2); }
@@ -130,7 +130,7 @@
   cursor: pointer; opacity: .55; filter: grayscale(.6); transition: opacity .15s, filter .15s, border-color .15s; }
 .gear-buff.on { opacity: 1; filter: none; border-color: var(--accent); box-shadow: 0 0 10px rgba(255, 140, 26, .35); }
 .gear-buff .icon { border-radius: 6px; }
-.gear-titles { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; scrollbar-width: thin; }
+.gear-titles { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; scrollbar-width: thin; }
 .gear-titles button { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border);
   background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .gear-titles button:hover { background: var(--surface-2); } .gear-titles button.on { background: var(--accent-subtle); }
@@ -170,7 +170,7 @@
 .gear-pick-tabs button:hover { color: var(--text); } .gear-pick-tabs button.on { color: var(--accent); }
 .gear-tab-line { position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
 .gear-pick-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.gear-pick-body { max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.gear-pick-body { max-height: 300px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .gear-pick-group { position: sticky; top: 0; z-index: 1; padding: 5px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .gear-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
  }
@@ -293,7 +293,7 @@ html.no-fade .gear-pick-wrap { transition: none; }
 .gear-cons-chips b { margin-left: 4px; color: var(--muted); }
 .gear-cons-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-subtle); } .gear-cons-chips button[aria-pressed="true"] b { color: var(--accent); }
 .gear-cons-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; } .gear-cons-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; } .gear-cons-checks input { accent-color: var(--accent); margin: 0; }
-.gear-cons-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; scrollbar-width: thin; }
+.gear-cons-list { max-height: 320px; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; scrollbar-width: thin; }
 .gear-cons-list button { width: 100%; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 1px 10px; align-items: center; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border);
   background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .gear-cons-list button:hover { background: var(--surface-2); } .gear-cons-list button.on { background: var(--accent-subtle); } .gear-cons-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -353,7 +353,7 @@ html.tip-mode .gear-tip.card { width: max-content; }
 .gear-item:has(> .gear-slotpanel) { overflow: hidden; }
 .gear-slotpanel { flex: 1 1 auto; min-height: 0; }
 .gear-slotpanel > .gear-slotpanel-head, .gear-slotpanel > .gear-tune { flex: none; }
-.gear-slotpanel > .item-card.in-db { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.gear-slotpanel > .item-card.in-db { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .gear-slotpanel .item-card .gear-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gear-slotpanel { gap: 8px; }
 .gear-slotpanel .item-card .gear-stones { margin: 4px 0 0; }

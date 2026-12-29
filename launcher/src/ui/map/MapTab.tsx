@@ -11,6 +11,7 @@ import {
   toGame, View, ZOOM_STEP, zonesOfSide, zoomAt, BIG_TYPES, ICON_SCALE, tagsThatFit,
 } from "../../core/map/view";
 import { FILTER_GROUPS, SIDES, toImage, Zone } from "../../core/map/zones";
+import type { Route } from "../../core/map/routes";
 import { dotAt, nearestPoint, npcMarks, spawnGroups, SpawnPoint, Spawns, type NpcMark } from "../../core/map/spawns";
 import { CANVAS_FROM, NpcDots, type Circle } from "./NpcDots";
 import { GatherDots, type GatherDot } from "./GatherDots";
@@ -20,6 +21,7 @@ import { IconCart, IconChevron, IconClose, IconFilter, IconLeft, IconFit, IconMe
 import type { Boot } from "../useBoot";
 import { posLink, type GatherHit, type GatherNode } from "../../core/map/gathering";
 import { copyText, GatherPanel } from "./GatherPanel";
+import { CopyCoords, RouteLayer } from "./Routes";
 import { gatherIcon, gathering, loadSpawns, pictureUrl, PLACE_ICON, poi, typeIcon, useMapsEpoch, Way, wayFrom, waysInto, zones } from "./mapData";
 import { itemByName } from "../../core/db/poiLinks";
 import { pulseDb } from "../db/pulseDb";
@@ -55,6 +57,8 @@ const oneLine = (text: string) => text.split("\n").filter((line, i, all) => all.
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 const ease = (t: number) => 1 - (1 - t) ** 3;
+
+const NO_ROUTES: Route[] = [];
 
 export function MapTab({ boot, target, home, onPlaceCleared }: {
   boot: Boot; target: (MapTarget & { n: number }) | null; home: number; onPlaceCleared(): void;
@@ -169,7 +173,9 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
   const showNpc = async (npc: string, name: string, mapId: string, at?: [number, number], extra: SpawnPoint[] = []) => {
     const raw = baseSpawns ?? await loadSpawns();
     setBaseSpawns(raw);
-    const known = raw.points(npc, mapId);
+    // a walking NPC is one for its name: the places of all its ids
+    const walk = raw.walking(npc, mapId);
+    const known = walk.routes.length ? walk.points : raw.points(npc, mapId);
     const points = known.length ? known : extra;
     if (!points.length || !goToZone(mapId)) return;
     const near = at ? nearestPoint(points, at[0], at[1]) : null;
@@ -436,6 +442,10 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
   // --- the right panel -------------------------------------------------------------------------------------------
   const placeHere = shownPlace && zone && shownPlace.map_id === zone.map_id ? shownPlace : null;
   const npcHere = npcFocus && zone && npcFocus.map_id === zone.map_id ? npcFocus : null;
+  // an NPC that walks is drawn as its walk, not as the areas and crosses of its points
+  const walk = useMemo(() => (spawns && npcHere ? spawns.walking(npcHere.npc, npcHere.map_id) : null), [spawns, npcHere?.npc, npcHere?.map_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const routes = walk?.routes ?? NO_ROUTES;
+  const walking = routes.length > 0;
   // the areas are counted once per choice, not on every redraw (thousands of points: «Кто роняет»)
   const npcPoints = npcHere?.points;
   const npcAreas = useMemo(() => (npcPoints && npcPoints.length > 1 ? spawnGroups(npcPoints, SPAWN_RADIUS_M, ZONE_REACH_M) : []), [npcPoints]); // one point is a fixed NPC: no area
@@ -493,6 +503,16 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
     const zoom = Math.min(size.w / w, size.h / h, MAX_ZOOM / ZOOM_STEP);
     flyTo((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, zoom);
   };
+
+  // the view goes to the whole walk once it is read: most walks are too short to be seen on the whole zone
+  useEffect(() => {
+    if (!routes.length || !zone || !size) return;
+    const spots = routes.flatMap((r) => r.points.map((p) => toImage(zone, ...p)));
+    const xs = spots.map(([x]) => x), ys = spots.map(([, y]) => y);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    const zoom = Math.min(size.w / (w + 60), size.h / (h + 60), MAX_ZOOM / ZOOM_STEP);
+    flyTo((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, zoom);
+  }, [routes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- search ----------------------------------------------------------------------------------------------------
   const search = useRef<HTMLInputElement>(null);
@@ -738,12 +758,12 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                   <div key={hit.npc} className="map-result">
                     <button className="map-result-main" onClick={() => showNpc(hit.npc, hit.name, first.map_id)}>
                       <b>{hit.name}</b>
-                      <span className="muted">{zones[first.map_id]?.name ?? first.map_id} · {plural(first.count, "точка", "точки", "точек")}<ZoneBadge mapId={first.map_id} /></span>
+                      <span className="muted">{zones[first.map_id]?.name ?? first.map_id} · {spawns?.walkText(hit.npc, first.map_id) || plural(first.count, "точка", "точки", "точек")}<ZoneBadge mapId={first.map_id} /></span>
                     </button>
                     {others.length > 0 && (
                       <div className="map-result-zones">
                         {others.slice(0, 3).map((z) => (
-                          <button key={z.map_id} onClick={() => showNpc(hit.npc, hit.name, z.map_id)}>{zones[z.map_id]?.name ?? z.map_id} · {z.count}<ZoneBadge mapId={z.map_id} /></button>
+                          <button key={z.map_id} onClick={() => showNpc(hit.npc, hit.name, z.map_id)}>{zones[z.map_id]?.name ?? z.map_id} · {spawns?.walkText(hit.npc, z.map_id) || z.count}<ZoneBadge mapId={z.map_id} /></button>
                         ))}
                         {others.length > 3 && <span className="muted">ещё {others.length - 3}</span>}
                       </div>
@@ -817,8 +837,10 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
             const [sx, sy] = toScreen(view, selected.x, selected.y);
             return <div className="map-area-pin" style={{ left: sx, top: sy }} aria-hidden="true"><i /></div>;
           })()}
-          {manyDots && npcHere && view && size && <NpcDots dots={dots} areas={circles} chosen={chosenDot} zones={zoneFlags} width={size.w} height={size.h} />}
-          {!manyDots && npcHere && view && size && npcAreas.map((area, i) => {
+          {walking && npcHere && view && size && <RouteLayer routes={routes} stands={walk!.stands} name={npcHere.name} width={size.w} height={size.h} screen={(p) => toScreen(view, ...toImage(zone, ...p))}
+            onPick={(r) => { if (drag.current?.moved) return; const p = nearestPoint(npcHere.points, ...r.mark); if (p) focusNpcPoint(npcHere.points.indexOf(p)); }} />}
+          {!walking && manyDots && npcHere && view && size && <NpcDots dots={dots} areas={circles} chosen={chosenDot} zones={zoneFlags} width={size.w} height={size.h} />}
+          {!walking && !manyDots && npcHere && view && size && npcAreas.map((area, i) => {
             // the NPC's spawn areas, as the game's map: one blue glow for points close together, its own for a far one
             const d = area.r * 2 * Math.abs(zone.kx[0] || 1) * view.zoom;
             const [sx, sy] = toScreen(view, ...toImage(zone, area.x, area.y));
@@ -884,7 +906,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
                 onClick={() => { if (!drag.current?.moved) showNpc(npc, name, zone.map_id, [x, y]); }} />
             );
           })}
-          {!manyDots && npcHere && view && shownMarks.map((m) => {
+          {!walking && !manyDots && npcHere && view && shownMarks.map((m) => {
             const [sx, sy] = toScreen(view, ...markAt(m));
             if (sx < -20 || sy < -20 || sx > (size?.w ?? 0) + 20 || sy > (size?.h ?? 0) + 20) return null;
             const chosen = m.kind === "point" && m.i === npcHere.at;
@@ -944,7 +966,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
         )}
         {level === "zone" && <aside className="map-panel" aria-label="Выбранное на карте">
           {selected?.kind === "poi" ? (
-            <PointCard title={selected.poi.name || poi.typeName(selected.poi.type)} kind={poi.typeName(selected.poi.type)} icon={typeIcon(selected.poi.type)}
+            <PointCard notify={notify} title={selected.poi.name || poi.typeName(selected.poi.type)} kind={poi.typeName(selected.poi.type)} icon={typeIcon(selected.poi.type)}
               coords={[selected.poi.gx, selected.poi.gy]} note={selected.poi.note} npcName={selected.poi.name} mapId={selected.poi.zone} near={near} onNear={(p) => pick(p, true)}
               way={wayFrom(selected.poi.zone, selected.poi.name)} onWay={goWay} side={pointSide(selected.poi)} sideOf={pointSide}
               onClose={() => setSelected(null)} onBack={placeHere ? backToPlace : null} />
@@ -952,7 +974,7 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
             <PointCard title={selected.text} kind="Район" icon={null} coords={null} note="" sideOf={pointSide} near={near} onNear={(p) => pick(p, true)}
               onClose={() => setSelected(null)} onBack={placeHere ? backToPlace : null} />
           ) : npcHere ? (
-            <NpcCard sideOf={pointSide} npc={npcHere} zone={zone} spOnly={spawns?.spOnly(npcHere.npc) ?? false} near={near} onPoint={focusNpcPoint} onNear={(p) => pick(p, true)} onClose={() => setNpcFocus(null)} />
+            <NpcCard walk={routes} stands={walk?.stands ?? []} walkText={npcHere ? spawns?.walkText(npcHere.npc, npcHere.map_id) ?? "" : ""} sideOf={pointSide} npc={npcHere} zone={zone} spOnly={spawns?.spOnly(npcHere.npc) ?? false} notify={notify} near={near} onPoint={focusNpcPoint} onNear={(p) => pick(p, true)} onClose={() => setNpcFocus(null)} />
           ) : placeHere ? (
             <div className="map-card">
               <div className="map-card-head">
@@ -999,9 +1021,9 @@ export function MapTab({ boot, target, home, onPlaceCleared }: {
 }
 
 /** A picked point (or an area of the search): what it is, where, and the nearest useful points. */
-function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", near, onNear, onClose, onBack, way, onWay, side = "", sideOf }: {
+function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", near, onNear, onClose, onBack, way, onWay, side = "", sideOf, notify }: {
   title: string; kind: string; icon: string | null; coords: [number, number] | null; note: string; npcName?: string; mapId?: string; near: Near[];
-  onNear(p: Poi): void; onClose(): void; onBack: (() => void) | null; way?: Way | null; onWay?(way: Way): void; side?: Side; sideOf?(p: Poi): Side;
+  onNear(p: Poi): void; onClose(): void; onBack: (() => void) | null; way?: Way | null; onWay?(way: Way): void; side?: Side; sideOf?(p: Poi): Side; notify?(text: string): void;
 }) {
   const links = usePoiLinks(npcName, mapId, note);
   return (
@@ -1015,6 +1037,7 @@ function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", 
       </div>
       {coords && <div className="muted map-xy">x {Math.round(coords[0])} · y {Math.round(coords[1])}</div>}
       {note && <PointNote note={note} quests={links.quests} />}
+      {coords && notify && <CopyCoords name={title} mapId={mapId} at={coords} notify={notify} />}
       <NpcLinks npc={links.npc} />
       {way && onWay && zones[way.to] && (
         <button className="btn primary map-near-btn" onClick={() => onWay(way)}><IconNavigate /> Перейти: {zones[way.to].name}</button>
@@ -1030,9 +1053,9 @@ function PointCard({ title, kind, icon, coords, note, npcName = "", mapId = "", 
  * several places), the chosen one centred and ringed on the map. A floor is not known for points of a dungeon with
  * floors (the client gives no height bounds): they are shown on every floor, and the card says so.
  */
-function NpcCard({ npc, zone, spOnly, near, onPoint, onNear, onClose, sideOf }: {
-  npc: { name: string; points: SpawnPoint[]; at: number; npc: string }; zone: Zone; spOnly: boolean; near: Near[];
-  onPoint(i: number): void; onNear(p: Poi): void; onClose(): void; sideOf(p: Poi): Side;
+function NpcCard({ walk, stands, walkText, npc, zone, spOnly, near, onPoint, onNear, onClose, sideOf, notify }: {
+  walk: Route[]; stands: [number, number][]; walkText: string; npc: { name: string; points: SpawnPoint[]; at: number; npc: string }; zone: Zone; spOnly: boolean; near: Near[];
+  onPoint(i: number): void; onNear(p: Poi): void; onClose(): void; sideOf(p: Poi): Side; notify(text: string): void;
 }) {
   const [gx, gy] = npc.points[npc.at];
   const kind = npc.npc.startsWith("poi:") ? "Точка карты" : "НПС / монстр";
@@ -1047,10 +1070,30 @@ function NpcCard({ npc, zone, spOnly, near, onPoint, onNear, onClose, sideOf }: 
         <button className="x" aria-label="Закрыть" onClick={onClose}><IconClose /></button>
       </div>
       <div className="muted map-xy">x {Math.round(gx)} · y {Math.round(gy)}</div>
+      {walkText && <p className="map-note">Ходит: {walkText}.</p>}
+      <CopyCoords name={npc.name} mapId={zone.map_id} at={[gx, gy]} notify={notify} />
       <NpcLinks npc={links.npc} />
       {zone.layers.length > 1 && <p className="map-note">Этаж в данных клиента не указан: точки показаны на всех этажах.</p>}
       {spOnly && <p className="map-note">Точки взяты только из расстановки клиента (SP): НПС может появляться не всегда, а по условию (задание, событие, сценарий). Условия не проверены.</p>}
-      {npc.points.length > 1 && (
+      {walk.length + stands.length > 1 && walk.length > 0 && (
+        <>
+          <h3 className="map-near-title">НПС: {walk.length + stands.length}</h3>
+          <ul className="map-near map-npc-points">
+            {[...walk.map((r) => ({ spot: r.mark, label: `маршрут ${r.metres} м` })), ...stands.map((spot) => ({ spot, label: "стоит на месте" }))].map(({ spot, label }, i) => {
+              const p = nearestPoint(npc.points, ...spot);
+              const at = p ? npc.points.indexOf(p) : -1;
+              return (
+                <li key={i}><button className={at === npc.at ? "on" : ""} disabled={at < 0} onClick={() => onPoint(at)}>
+                  <span className="map-npc-dot" aria-hidden="true" />
+                  <span className="t"><b>НПС {i + 1} · {label}</b><span>x {Math.round(spot[0])} · y {Math.round(spot[1])}</span></span>
+                  <IconChevron open={false} />
+                </button></li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {!walk.length && npc.points.length > 1 && (
         <>
           <h3 className="map-near-title">Точки в зоне: {npc.points.length}</h3>
           <ul className="map-near map-npc-points">
@@ -1097,8 +1140,8 @@ function NpcLinks({ npc }: { npc: { id: string; name: string; sells: boolean } |
   if (!npc || !open) return null;
   return (
     <div className="map-npc-links">
-      <button type="button" className="btn" onClick={() => open({ kind: "npc", id: npc.id, name: npc.name })}><IconUser /> Карточка NPC</button>
-      {npc.sells && <button type="button" className="btn" onClick={() => open({ kind: "npc", id: npc.id, name: npc.name, view: "stock" })}><IconCart /> Что продаёт</button>}
+      <button type="button" className="btn map-near-btn" onClick={() => open({ kind: "npc", id: npc.id, name: npc.name })}><IconUser /> Карточка NPC</button>
+      {npc.sells && <button type="button" className="btn map-near-btn" onClick={() => open({ kind: "npc", id: npc.id, name: npc.name, view: "stock" })}><IconCart /> Что продаёт</button>}
     </div>
   );
 }

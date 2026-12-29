@@ -48,6 +48,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 from build_bestiary_data import components, hull  # noqa: E402
 from core.pulse_db.build import pack_spec, unpack_spec  # noqa: E402
+from core.pulse_db.collected_points import apply_collected  # noqa: E402
 from core.pulse_db.skill_text import legacy_text  # noqa: E402
 
 LABEL_REACH = 600.0  # game units: a label farther away does not name an area
@@ -222,9 +223,14 @@ def gear_cards(db: sqlite3.Connection, item_types: dict[int, str]) -> int:
     return len(changed)
 
 
+def read_collected(path: Path) -> list[tuple[str, str, float, float]]:
+    rows = [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return [(name, map_id, float(x), float(y)) for name, map_id, x, y in rows]
+
+
 def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int, dict] | None = None,
          empire_skills: dict[int, dict] | None = None, slot_bonus: dict[int, int] | None = None,
-         item_types: dict[int, str] | None = None) -> dict[str, int]:
+         item_types: dict[int, str] | None = None, collected: Path | None = None) -> dict[str, int]:
     db = sqlite3.connect(legacy)
     db.execute("ATTACH ? AS e", (str(empire),))
     stats: dict[str, int] = {}
@@ -247,6 +253,10 @@ def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int,
     stats["npc_description"] = db.execute(
         "UPDATE npc SET description = (SELECT x.description FROM e.npc x WHERE x.id = npc.id) WHERE coalesce(description, '') = '' "
         "AND coalesce((SELECT x.description FROM e.npc x WHERE x.id = npc.id), '') <> '' AND name = (SELECT x.name FROM e.npc x WHERE x.id = npc.id)").rowcount
+
+    if collected is not None:  # before the areas: they are made from the points
+        names = dict(line.split("\t")[:2] for line in (ROOT / "data" / "map_names.tsv").read_text(encoding="utf-8-sig").splitlines() if "\t" in line)
+        stats["collected_points"] = apply_collected(db, read_collected(collected), names)
 
     points: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
     for npc_id, map_id, x, y in db.execute("SELECT npc_id, map_id, x, y FROM main.npc_point ORDER BY rowid"):
@@ -281,5 +291,8 @@ if __name__ == "__main__":
     bonus = read_slot_bonus(catalog) if catalog.is_file() else None
     types = read_item_types(catalog) if catalog.is_file() else None
     print(json.dumps(fill(ROOT / "data" / "pulse_legacy.db", ROOT / "data" / "pulse.db", ROOT / "data" / "maps" / "labels.tsv", *skills,
-                          slot_bonus=bonus, item_types=types),
+                          slot_bonus=bonus, item_types=types,
+                          collected=ROOT / "data" / "collected_points_legacy.tsv"),
                      ensure_ascii=False))
+    from refresh_quest_steps import refresh  # the NPCs have their names now
+    print(refresh("legacy"))

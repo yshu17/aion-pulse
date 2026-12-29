@@ -3,3 +3,6 @@ pytest==9.1.1
 pyinstaller==6.22.3
 pyinstaller-hooks-contrib==2026.8
 pillow==12.3.0  # zone maps: JPEG and smooth zoom
+playwright==1.66.1  # tests/test_plan_export_compat.py
+cairosvg==2.9.1  # tools/build_ui_icons.py
+markdown==3.11.5  # tools/build_plans_site.py

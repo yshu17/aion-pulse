@@ -17,6 +17,8 @@ fields); the tables' own number is the size of their monster list, so a kill has
 from __future__ import annotations
 
 import csv
+import json
+import sqlite3
 from pathlib import Path
 
 NPCS_SHOWN = 4
@@ -47,6 +49,11 @@ def _npcs(names: list[str], npc_by_internal: dict[str, tuple[str, str]]) -> tupl
     return shown, len({n.strip().lower() for n in names if n.strip()}) - len(shown)
 
 
+def _ids(names: list[str], npc_by_internal: dict[str, tuple[str, str]]) -> list[str]:
+    """Every NPC the database holds among the step's targets, named or not (the NPC's card lists its quests by these)."""
+    return list(dict.fromkeys(found[0] for raw in names if (found := npc_by_internal.get(raw.strip().lower()))))
+
+
 def _count(text) -> int:
     return int(text) if str(text).strip().isdigit() else 1
 
@@ -72,14 +79,15 @@ def quest_steps(quest_dir: Path | None, quest_fields: dict[int, dict], npc_by_in
                 continue
             npcs, more = _npcs(targets, npc_by_internal)
             if npcs or more:
-                steps.setdefault(int(qid), []).append((_progress(progress), {"do": "kill", "from": npcs, "more": more}))
+                steps.setdefault(int(qid), []).append((_progress(progress), {"do": "kill", "from": npcs, "more": more, "npcs": _ids(targets, npc_by_internal)}))
         for qid, progress, item, kind, source, num, *targets in _rows(quest_dir / "quest_monster.csv"):
             do = SOURCE.get(kind)
             if not do:
                 continue  # «simpleQuest»: the quest itself gives the item
             npcs, more = _npcs(targets, npc_by_internal)
             wanted = _wanted(quest_fields.get(int(qid), {})).get(item.strip().lower())
-            step = {"do": do, "item": item_by_internal.get(item.strip().lower()), "count": wanted, "from": npcs, "more": more}
+            step = {"do": do, "item": item_by_internal.get(item.strip().lower()), "count": wanted, "from": npcs, "more": more,
+                    "npcs": _ids(targets, npc_by_internal)}
             steps.setdefault(int(qid), []).append((_progress(progress), step))
     for qid, fields in quest_fields.items():
         extra = []
@@ -105,6 +113,7 @@ def quest_steps(quest_dir: Path | None, quest_fields: dict[int, dict], npc_by_in
                     room = NPCS_SHOWN - len(merged["from"])
                     merged["from"] += extra[:max(room, 0)]
                     merged["more"] += step["more"] + max(len(extra) - max(room, 0), 0)
+                    merged["npcs"] = list(dict.fromkeys(merged["npcs"] + step["npcs"]))
                     continue
                 by_item[key] = step = dict(step, **{"from": list(step["from"])})
             sig = (repr(("kill", [n[1] for n in step["from"]])) if step["do"] == "kill"  # two NPC ids of one name: one kill
@@ -115,6 +124,17 @@ def quest_steps(quest_dir: Path | None, quest_fields: dict[int, dict], npc_by_in
         if unique:
             out[qid] = unique
     return out
+
+
+def refresh_steps(db: sqlite3.Connection, quest_dir: Path, client: dict) -> int:
+    """The steps of a built database again, from the NPCs it holds now: the Legacy build names its NPCs only after the
+    steps are made (client_extract/legacy_tools/enrich_legacy.py). ``client`` is catalog.read_client. The caller commits."""
+    npcs = {str(internal).lower(): (npc_id, name or "")
+            for npc_id, name, internal in db.execute("SELECT id, name, internal_name FROM npc WHERE internal_name IS NOT NULL")}
+    quest_ids = {str(f.get("name") or "").upper(): qid for qid, f in client["quest_fields"].items() if f.get("name")}
+    steps = quest_steps(quest_dir, client["quest_fields"], npcs, client["item_internal"], quest_ids)
+    return db.executemany("UPDATE quest SET steps = ? WHERE id = ?",
+                          [(json.dumps(s, ensure_ascii=False, separators=(",", ":")), qid) for qid, s in sorted(steps.items())]).rowcount
 
 
 def _list(value) -> list:

@@ -8,7 +8,7 @@ import { bonusLine, cleanSkillText } from "../../core/items/statNames";
 import { SkillText } from "../SkillText";
 import type { Block } from "../../core/items/card";
 import { DropTable } from "./DropTable";
-import { entityCard, itemSkill, itemSources, linkParts, questCard, questKind, type ItemSkill, type ItemSources, type QuestCard, type QuestGift, type QuestNpc } from "../../core/db/catalogCard";
+import { entityCard, itemSkill, itemSources, linkParts, questCard, questKind, type ItemSkill, type ItemSources, type QuestCard, type QuestNpc } from "../../core/db/catalogCard";
 import { recipe as readRecipe, recipeExtra, recipeRowsUsing, type Recipe, type RecipeExtra } from "../../core/db/game";
 import { filterUsed, mergeSides, usedProfessions, type UsedRow } from "../../core/db/usedIn";
 import type { GatherSource } from "../../core/map/gathering";
@@ -16,6 +16,8 @@ import { professionChips, PROFESSIONS, levelBounds, SECTION_KEY, SKILL_CLASSES, 
 import { expireText, itemMarks, type ItemMarks } from "../../core/db/itemMarks";
 import { similarItems } from "../../core/db/similar";
 import { gearItem } from "../../core/db/gear";
+import { itemQuests, type NpcQuest } from "../../core/db/npcQuests";
+import { QuestList } from "../QuestList";
 import { KEY as GEAR_KEY, readBuild } from "../../core/gear/build";
 import { wornFor, type Worn } from "../../core/gear/worn";
 import { SLOT_NAME } from "../../core/gear/labels";
@@ -349,10 +351,18 @@ function ItemDetail({ all, row, section, ticked, onTick, marks, onPick, onCompar
   const [copied, setCopied] = useState(false);
   const [allRecipes, setAllRecipes] = useState(false); // the long lists are folded until asked for
   const [allVendors, setAllVendors] = useState(false);
-  const [allQuests, setAllQuests] = useState(false);
+  // «Связан с заданием»: the tab is there only for an item some quest needs or gives
+  const [quests, setQuests] = useState<NpcQuest[]>([]);
+  const [questTab, setQuestTab] = useState(false);
   useEffect(() => {
     let alive = true;
-    setWhere(null); setSkill(null); setCopied(false); setAllRecipes(false); setAllVendors(false); setAllQuests(false);
+    setQuests([]); setQuestTab(false);
+    itemQuests(all, Number(row.id)).then((list) => alive && setQuests(list)).catch(() => undefined);
+    return () => { alive = false; };
+  }, [all, row.id]);
+  useEffect(() => {
+    let alive = true;
+    setWhere(null); setSkill(null); setCopied(false); setAllRecipes(false); setAllVendors(false);
     itemSources(all, row.id).then((w) => alive && setWhere(w));
     if (section === "skill_books" || section === "stigmas" || section === "items") itemSkill(all, row.id).then((s) => alive && setSkill(s));
     return () => { alive = false; };
@@ -384,6 +394,14 @@ function ItemDetail({ all, row, section, ticked, onTick, marks, onPick, onCompar
       </div>
       {wearable && open && <button type="button" className="btn accent dbt-wear" onClick={() => open({ kind: "gear", id: String(row.id), name: row.name })}>В экипировку</button>}
     </div>
+    {quests.length > 0 && <div className="bst-tabs dbt-qtabs" role="tablist">
+      {([[false, "Откуда взять"], [true, "Связан с заданием"]] as [boolean, string][]).map(([id, label]) => (
+        <button key={label} type="button" role="tab" aria-selected={questTab === id} className={questTab === id ? "on" : ""} onClick={() => setQuestTab(id)}>
+          <span>{label}</span>{id && <i>{quests.length}</i>}
+        </button>
+      ))}
+    </div>}
+    {questTab && quests.length > 0 ? <QuestList key={String(row.id)} quests={quests} /> : <>
     {skill && (
       <div className="dbt-box">
         <h5>{skill.kind === "book" ? "Учит умению" : "Даёт умение"}</h5>
@@ -417,9 +435,7 @@ function ItemDetail({ all, row, section, ticked, onTick, marks, onPick, onCompar
           <p className="dbt-note">Получается вместо обычного предмета, если создание прошло с критом</p>
         </div></div>}
         {where.quests.length > 0 && <div className="dbt-how"><b>Задание</b><div>
-          {(allQuests ? where.quests : where.quests.slice(0, 3)).map((q) => <QuestGiftRow key={q.id} quest={q} />)}
-          {where.quests.length > 3 && <button type="button" className="dbt-more-link" aria-expanded={allQuests} onClick={() => setAllQuests((v) => !v)}>
-            {allQuests ? "Свернуть" : `Все задания (${where.quests.length})`}</button>}
+          <button type="button" className="dbt-more-link" onClick={() => setQuestTab(true)}>Награда за задание — открыть список</button>
         </div></div>}
         {where.vendors.length > 0 && <div className="dbt-how"><b>Купить</b><div>
           {(allVendors ? where.vendors : where.vendors.slice(0, 3)).map((v) => <VendorRow key={`${v.id}-${v.kind}`} vendor={v} />)}
@@ -440,6 +456,7 @@ function ItemDetail({ all, row, section, ticked, onTick, marks, onPick, onCompar
         </button>
       ))}
     </div>}
+    </>}
     <div className="dbt-actions">
       <button type="button" className="btn primary" onClick={() => copyText(itemLink(row.id)).then(setCopied)}><IconCopy />{copied ? "Скопировано" : "Копировать ссылку"}</button>
       <button type="button" className={`btn${ticked ? " on" : ""}`} aria-pressed={ticked} onClick={onTick}>{ticked ? "Убрать из сравнения" : "Добавить к сравнению"}</button>
@@ -734,19 +751,6 @@ const SIDE_NAME: Record<string, string> = { light: "Элийцы", dark: "Асм
 function RecipeLink({ id, name }: { id: string; name: string }) {
   const open = useOpenRef();
   return open ? <button type="button" className="dbt-link dbt-link-recipe dbt-b" title="Открыть рецепт" onClick={() => open({ kind: "recipe", id, name })}>{name}</button> : <span>{name}</span>;
-}
-
-/** A quest that gives the item: its name opens it in «Задания», its side, level, and whether the item is one of the rewards to choose from. */
-function QuestGiftRow({ quest }: { quest: QuestGift }) {
-  const open = useOpenRef();
-  const side = quest.race === "pc_light" ? "light" : quest.race === "pc_dark" ? "dark" : "both";
-  const name = quest.name || `ID ${quest.id}`;
-  return (
-    <div className="dbt-li">
-      <span className="side-name">{open ? <button type="button" className="dbt-link dbt-b" title="Открыть в «База данных → Задания»" onClick={() => open({ kind: "quest", id: quest.id, name })}>{name}</button> : <span>{name}</span>}<SideTag side={side} /></span>
-      <span>{[quest.level ? `ур. ${quest.level}` : "", quest.choice ? "на выбор" : "", quest.amount > 1 ? `×${quest.amount}` : ""].filter(Boolean).join(" · ")}</span>
-    </div>
-  );
 }
 
 const USED_PAGE = 150;

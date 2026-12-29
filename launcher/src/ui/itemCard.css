@@ -6,7 +6,7 @@
   --tip-slot: #1c1f26;
   --tip-props: #e8c55a;   /* 11.39 on --tip-bg */
   --tip-warning: #ff5b5b; /* 6.26 on --tip-bg */
-  width: 400px; overflow-y: auto; padding: 0 14px 12px; background: var(--tip-bg); border: 1px solid var(--tip-frame); border-radius: 6px;
+  width: 400px; overflow-x: hidden; overflow-y: auto; padding: 0 14px 12px; background: var(--tip-bg); border: 1px solid var(--tip-frame); border-radius: 6px;
   box-shadow: var(--pop-shadow); font-size: 13px; line-height: 1.45; color: var(--text); transform-origin: top left;
   scrollbar-width: thin;
 }

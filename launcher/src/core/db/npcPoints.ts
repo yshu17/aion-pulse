@@ -13,6 +13,7 @@ export interface SpawnFile {
   zones: Record<string, [string, number, number, number][]>;
   sp_only: string[];
   deco: string[];
+  monsters: string[]; // monsters and objects: they are never drawn as walking
 }
 
 export type All = (sql: string, params?: unknown[]) => Promise<Record<string, any>[]>;
@@ -21,20 +22,22 @@ export interface NpcPoint { map_id: string; x: number; y: number; z: number; sou
 
 export async function spawnIndex(all: All): Promise<SpawnFile> {
   const [npcs, points] = await Promise.all([
-    all("SELECT id, name, deco, sp_only FROM npc WHERE id IN (SELECT DISTINCT npc_id FROM npc_point) ORDER BY id"),
+    all("SELECT id, name, kind, deco, sp_only FROM npc WHERE id IN (SELECT DISTINCT npc_id FROM npc_point) ORDER BY id"),
     all("SELECT npc_id, map_id, x, y, z FROM npc_point ORDER BY rowid"),
   ]);
   const names: Record<string, string> = {};
   const deco: string[] = [];
   const spOnly: string[] = [];
+  const monsters: string[] = [];
   for (const npc of npcs) {
     names[npc.id] = npc.name;
     if (npc.deco) deco.push(npc.id);
     if (npc.sp_only) spOnly.push(npc.id);
+    if (npc.kind === "Монстр" || npc.kind === "Объект") monsters.push(npc.id);
   }
   const zones: SpawnFile["zones"] = {};
   for (const p of points) (zones[p.map_id] ??= []).push([p.npc_id, p.x, p.y, p.z]);
-  return { names, zones, sp_only: spOnly, deco };
+  return { names, zones, sp_only: spOnly, deco, monsters };
 }
 
 export async function pointsOf(all: All, npcId: string): Promise<NpcPoint[]> {

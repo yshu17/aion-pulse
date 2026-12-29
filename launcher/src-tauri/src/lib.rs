@@ -150,14 +150,23 @@ fn needed_name(path: &Path) -> bool {
     name == "chat.log" || (name.len() > 4 && name.ends_with(".wav"))
 }
 
-/// The files config.json points at: the chat log of the settings (it may have another name) and the two sounds.
+/// The chat log config.json points at, when it has another name than Chat.log (the alert sounds are .wav files and
+/// pass `needed_name`).
 fn configured_files(app: &AppHandle) -> Vec<PathBuf> {
     let Ok(dir) = config_dir(app) else { return Vec::new() };
     let Ok(bytes) = fs::read(dir.join("config.json")) else { return Vec::new() };
     let Ok(config) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return Vec::new() };
-    ["chat_log", "sound_path", "notify_sound_path"].iter()
-        .filter_map(|key| config.get(*key)?.as_str().filter(|s| !s.is_empty()).map(PathBuf::from))
-        .collect()
+    config_names(&config)
+}
+
+/// The screens write config.json themselves, so a path in it opens only what looks like a chat log: «chat» in the
+/// name and .log or .txt. Any other file of the computer stays closed.
+fn config_names(config: &serde_json::Value) -> Vec<PathBuf> {
+    let chat_log = |path: &PathBuf| {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        name.contains("chat") && (name.ends_with(".log") || name.ends_with(".txt"))
+    };
+    config.get("chat_log").and_then(|v| v.as_str()).map(PathBuf::from).filter(chat_log).into_iter().collect()
 }
 
 /// May the screens read this file? Only the program's own files (config folder, maps, bestiary), an old Pulse's
@@ -268,18 +277,45 @@ async fn write_text(app: AppHandle, path: String, text: String) -> Result<(), St
 const LOCAL_SUFFIXES: [&str; 6] = [".local", ".localhost", ".internal", ".lan", ".home", ".arpa"];
 
 /// The schedule check may ask a public https address (the user pastes the link): no plain http, no login in the
-/// address, no IP address (so not this computer or its network), no local names.
+/// address, no IP address (so not this computer or its network), no local names. The address is read by the same
+/// parser the request uses, so another spelling («%31…», «0x7f.1», «localhost.», a backslash) does not pass.
 fn allowed_url(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else { return false };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.is_empty() || authority.contains('@') || authority.starts_with('[') {
+    let Ok(parsed) = url::Url::parse(url) else { return false };
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
         return false;
     }
-    let host = authority.split(':').next().unwrap_or("").to_ascii_lowercase();
-    if host.parse::<std::net::IpAddr>().is_ok() || host.is_empty() || !host.contains('.') || host == "localhost" {
-        return false;
+    let Some(url::Host::Domain(host)) = parsed.host() else { return false };
+    let host = host.trim_end_matches('.');
+    host.contains('.') && !LOCAL_SUFFIXES.iter().any(|suffix| host.ends_with(suffix))
+}
+
+/// Is this an address on the internet: not this computer, not a local network (a public name may point there).
+fn public_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(a) => {
+            let [first, second, ..] = a.octets();
+            !(first == 0 || a.is_loopback() || a.is_private() || a.is_link_local() || a.is_broadcast() || a.is_multicast()
+                || (first == 100 && second & 0xc0 == 64))
+        }
+        IpAddr::V6(a) => match a.to_ipv4_mapped() {
+            Some(v4) => public_ip(IpAddr::V4(v4)),
+            None => {
+                let head = a.segments()[0];
+                !(a.is_loopback() || a.is_unspecified() || a.is_multicast() || head & 0xfe00 == 0xfc00 || head & 0xffc0 == 0xfe80)
+            }
+        },
     }
-    !LOCAL_SUFFIXES.iter().any(|suffix| host.ends_with(suffix))
+}
+
+/// The addresses of «host:port» for `http_fetch`: only public ones.
+fn public_addresses(address: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    let found: Vec<_> = address.to_socket_addrs()?.filter(|a| public_ip(a.ip())).collect();
+    if found.is_empty() {
+        return Err(std::io::Error::other("EACCES: the name leads to a local address"));
+    }
+    Ok(found)
 }
 
 /// The address a redirect leads to: a whole address as it is, a path («/a/b») on the host of `from`; anything else
@@ -311,7 +347,7 @@ async fn http_fetch(url: String, method: String) -> Result<(String, std::collect
     }
     tauri::async_runtime::spawn_blocking(move || {
         // redirects are followed here, each new address checked as the first one was (ureq's own would not check them)
-        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).redirects(0).build();
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(10)).redirects(0).resolver(public_addresses).build();
         let mut url = url;
         let mut hops = 0;
         let response = loop {
@@ -618,7 +654,7 @@ fn query_db(db: &rusqlite::Connection, sql: &str, params: &[serde_json::Value]) 
     if !statement.readonly() {
         return Err("EPERM: pulse.db is read only".into());
     }
-    let columns: Vec<String> = statement.column_names().iter().map(|c| c.to_string()).collect();
+    let columns: Vec<String> = statement.column_names().map(|c| c.to_string()).collect();
     let values: Vec<rusqlite::types::Value> = params.iter().map(to_sql).collect();
     let mut rows = statement.query(rusqlite::params_from_iter(values.iter())).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
@@ -969,6 +1005,11 @@ fn unzip_safe(zip_path: &Path, dest: &Path) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(File::open(zip_path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        // the zip library cuts the root of «/x» or «C:/x» off and takes the rest; such a pack is not one of ours
+        let name = entry.name().map_err(|e| e.to_string())?;
+        if name.starts_with(['/', '\\']) || name.contains(':') {
+            return Err("an unsafe path in the archive".into());
+        }
         let relative = entry.enclosed_name().ok_or("an unsafe path in the archive")?;
         let out = dest.join(relative);
         if entry.is_dir() {
@@ -1130,6 +1171,54 @@ async fn update_install(app: AppHandle, url: String, size: u64, sha256: String) 
     Ok(())
 }
 
+/// Where the main window stood when the program was closed (`window.json` in the config folder, physical pixels).
+fn window_state_file(app: &AppHandle) -> Option<PathBuf> {
+    config_dir(app).ok().map(|dir| dir.join("window.json"))
+}
+
+/// Puts the main window back where it was closed. False (the caller centres it) on the first start, after an update
+/// (the version differs) or when the saved place is on a screen that is gone.
+fn restore_window(app: &AppHandle, main: &tauri::WebviewWindow) -> bool {
+    let Some(state) = window_state_file(app)
+        .and_then(|file| fs::read(file).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+    else { return false };
+    if state["version"].as_str() != Some(app.package_info().version.to_string().as_str()) { return false; }
+    let (Some(x), Some(y), Some(w), Some(h)) = (state["x"].as_i64(), state["y"].as_i64(), state["width"].as_u64(), state["height"].as_u64()) else { return false };
+    let Ok(monitors) = main.available_monitors() else { return false };
+    let visible = monitors.iter().any(|m| {
+        let (p, z) = (m.position(), m.size());
+        x + 100 > p.x as i64 && x < p.x as i64 + z.width as i64 - 100 && y >= p.y as i64 && y < p.y as i64 + z.height as i64 - 100
+    });
+    if !visible { return false; }
+    let _ = main.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+    let _ = main.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+    if state["maximized"].as_bool() == Some(true) { let _ = main.maximize(); }
+    true
+}
+
+/// Remembers the place of the main window; a maximised window keeps the size it had before.
+fn save_window(window: &tauri::Window) {
+    let app = window.app_handle();
+    let Some(file) = window_state_file(app) else { return };
+    if window.is_minimized().unwrap_or(false) { return; }
+    let maximized = window.is_maximized().unwrap_or(false);
+    let old = fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let (mut x, mut y, mut w, mut h) = match &old {
+        Some(o) => (o["x"].as_i64(), o["y"].as_i64(), o["width"].as_u64(), o["height"].as_u64()),
+        None => (None, None, None, None),
+    };
+    if !maximized {
+        if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
+            (x, y, w, h) = (Some(pos.x as i64), Some(pos.y as i64), Some(size.width as u64), Some(size.height as u64));
+        }
+    }
+    let (Some(x), Some(y), Some(w), Some(h)) = (x, y, w, h) else { return };
+    let state = serde_json::json!({ "version": app.package_info().version.to_string(), "x": x, "y": y, "width": w, "height": h, "maximized": maximized });
+    if let Some(dir) = file.parent() { let _ = fs::create_dir_all(dir); }
+    let _ = fs::write(file, state.to_string());
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1146,10 +1235,30 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // the version is in the title bar of the window (the page no longer carries it in a corner)
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.set_title(&format!("Pulse+ {}", app.package_info().version));
+                // a small screen or a large scale (1080p at 150 % is 1280x720 logical): the window opens no larger than the free area, never below its minimum
+                if let Ok(Some(monitor)) = main.current_monitor() {
+                    let scale = monitor.scale_factor();
+                    let area = monitor.work_area();
+                    let width = (area.size.width as f64 / scale).min(1360.0).max(1200.0);
+                    let height = (area.size.height as f64 / scale).min(820.0).max(560.0);
+                    let _ = main.set_size(tauri::LogicalSize::new(width, height));
+                }
+                // the first start and the first start after an update: the centre; later starts: where the window was closed
+                if !restore_window(app.handle(), &main) {
+                    let _ = main.center();
+                }
+            }
+            Ok(())
+        })
         // closing the main window ends the program: the hidden overlay must not keep it running
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    save_window(window);
                     window.app_handle().exit(0);
                 }
             }
@@ -1213,7 +1322,7 @@ mod tests {
 
     #[test]
     fn refuses_a_pack_that_would_write_outside_its_folder() {
-        for evil in ["../escape.txt", "client/../../escape.txt", "/abs.txt"] {
+        for evil in ["../escape.txt", "client/../../escape.txt", "/abs.txt", "C:/abs.txt"] {
             let (dir, zip) = make_zip("evil", &[("maps.json", b"{}"), (evil, b"x")]);
             let out = dir.join("out");
             assert!(unzip_safe(&zip, &out).is_err(), "{evil}");
@@ -1239,6 +1348,28 @@ mod tests {
         assert_eq!(std::fs::read_to_string(home.join("maps").join("maps.json")).unwrap(), "new");
         assert!(!home.join("maps-old").exists());
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_settings_open_only_a_chat_log() {
+        let named = |path: &str| super::config_names(&serde_json::json!({ "chat_log": path }));
+        for good in [r"D:\Aion\classic\Chat.log", r"D:\Aion\chat_old.txt", r"D:\x\MyChat.LOG"] {
+            assert_eq!(named(good).len(), 1, "{good}");
+        }
+        for bad in [r"C:\Users\me\.ssh\id_rsa", r"C:\Users\me\passwords.txt", r"C:\chat\secret.kdbx", r"C:\x\chat.db"] {
+            assert!(named(bad).is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_resolves_to_a_local_address_is_not_asked() {
+        for local in ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.0.1", "169.254.1.1", "0.0.0.0", "100.64.0.1",
+            "::1", "::", "fc00::1", "fd12::1", "fe80::1", "::ffff:192.168.0.1"] {
+            assert!(!super::public_ip(local.parse().unwrap()), "{local}");
+        }
+        for public in ["93.184.216.34", "140.82.112.3", "198.18.0.1", "2606:4700::1111"] {
+            assert!(super::public_ip(public.parse().unwrap()), "{public}");
+        }
     }
 
     #[test]
@@ -1341,6 +1472,12 @@ mod tests {
         assert!(!allowed_url("https://printer.local/"));
         assert!(!allowed_url("https://intranet/")); // no dot: not a public name
         assert!(!allowed_url("https:///nohost"));
+        // other spellings of this computer or the local network
+        for local in ["https://localhost./x", "https://127.0.0.1./x", "https://0x7f.1/x", "https://2130706433/x",
+            "https://router.lan./x", "https://LOCALHOST/x", "https://localhost\\.example.com/x",
+            "https://%31%32%37.0.0.1/x", "https://127\u{3002}0\u{3002}0\u{3002}1/x"] {
+            assert!(!allowed_url(local), "{local}");
+        }
         // a redirect is checked like the first address
         assert_eq!(redirect_target("https://kb.aionempire.com/a?x", "/b/c"), "https://kb.aionempire.com/b/c");
         assert_eq!(redirect_target("https://kb.aionempire.com/a", "https://news.aionempire.net/x"), "https://news.aionempire.net/x");

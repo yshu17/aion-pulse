@@ -38,7 +38,8 @@ def main(argv: list[str] | None = None) -> int:
                       aidb_pages=ROOT / "downloads" / "aidb_quests" / "pages",
                       aidb_skills=ROOT / "downloads" / "aidb_skills" / "pages",
                       item_prices=ROOT / "client_extract" / "bestiary" / "items.zip",
-                      client_raw=ROOT / "client_extract" / "fresh_catalog" / "raw")
+                      client_raw=ROOT / "client_extract" / "fresh_catalog" / "raw",
+                      own=data / "own_points.json")
     report = build(sources, args.out)
     print(f"{args.out}: {report['npcs']} NPCs ({report['listed']} in the bestiary), {report['aliases']} map markers linked, "
           f"{report['points']} points, {report['items']} items ({report['catalog']} with a card), {report['drops']} drops, {report['stock']} goods, "

@@ -37,6 +37,7 @@ from core.pulse_db.catalog import RULES, SECTIONS, read_client, section_entries
 from core.pulse_db.client_spec import client_spec, repaired_spec, resolve_text
 from core.pulse_db.gear import fill_categories, gear_rows
 from core.pulse_db.gear_spec import gear_spec
+from core.pulse_db.own_points import apply_own
 from core.pulse_db.prices import read_prices
 from core.pulse_db.quest_steps import quest_steps
 
@@ -68,6 +69,7 @@ class Sources:
     aidb_skills: Path | None = None  # downloads/aidb_skills/pages: <skill id>.html of aidb.ru (tools/fetch_aidb_skills.py)
     item_prices: Path | None = None  # client_extract/bestiary/items.zip: the client's prices and class levels (core/pulse_db/prices.py)
     client_raw: Path | None = None  # client_extract/fresh_catalog/raw: client_setitem.xml and the string files (the gear sets)
+    own: Path | None = None         # data/own_points.json: places and quest sources taken in the game (own_points.py)
 
 
 ITEM_FIELDS = ("id", "name", "level", "category", "grade", "kind", "icon", "drop_icon", "catalog_ord", "spec")
@@ -550,7 +552,7 @@ def build(sources: Sources, out: Path) -> dict:
     db.executemany("INSERT INTO npc_region (npc_id, map_id, name) VALUES (?,?,?)", places["npc_region"])
     db.executemany("INSERT INTO npc_area (npc_id, map_id, area_id, point_count, center_x, center_y, names, polygon) "
                    "VALUES (?,?,?,?,?,?,?,?)", places["npc_area"])
-    npc_by_internal = {str(r["internal_name"]).lower(): (r["id"], r["name"]) for r in npcs.values() if r.get("internal_name") and r["name"]}
+    npc_by_internal = {str(r["internal_name"]).lower(): (r["id"], r["name"] or "") for r in npcs.values() if r.get("internal_name")}
     quest_ids = {str(f.get("name") or "").upper(): qid for qid, f in client["quest_fields"].items() if f.get("name")}
     steps = quest_steps(sources.quest_dir, client["quest_fields"], npc_by_internal, client["item_internal"], quest_ids)
     db.executemany("UPDATE quest SET steps = ? WHERE id = ?",
@@ -607,6 +609,8 @@ def build(sources: Sources, out: Path) -> dict:
         ("stage", "5: npc + points, the bestiary's cards, every item, quests, recipes, vendors, the client's catalog sections, skill damage (aidb)")])
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     db.execute("ANALYZE")  # the row counts for the query planner: with two indexes on a table it picks the narrower one
+    if sources.own and sources.own.is_file():  # last: the places taken in the game, over everything built
+        apply_own(db, _read_json(sources.own))
     db.commit()
     db.execute("VACUUM")
     db.close()

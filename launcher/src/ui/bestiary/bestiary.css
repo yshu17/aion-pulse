@@ -26,7 +26,7 @@
 .bst-flt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bst-flt-chev { display: inline-flex; transform: rotate(90deg); transition: transform var(--t-fast) var(--ease-out); }
 .bst-flt-chev.open { transform: rotate(-90deg); }
-.bst-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 100%; margin: 0; padding: 6px; list-style: none; max-height: 320px; overflow: auto;
+.bst-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 100%; margin: 0; padding: 6px; list-style: none; max-height: 320px; overflow-x: hidden; overflow-y: auto;
   background: var(--surface-3); border: 1px solid var(--border-control); border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, .6); animation: arrive .15s ease-out; }
 .bst-pop.right { left: auto; right: 0; }
 .bst-pop li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: nowrap; cursor: pointer; }
@@ -49,7 +49,7 @@
 .bst-list-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 14px;
   border-bottom: 1px solid var(--border); font-size: 13px; }
 .bst-list-head > span { white-space: nowrap; }
-.bst-rows { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 6px; list-style: none; scrollbar-width: thin; }
+.bst-rows { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; margin: 0; padding: 6px; list-style: none; scrollbar-width: thin; }
 .bst-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border: 0; border-left: 3px solid var(--rank, transparent); border-radius: 4px 10px 10px 4px;
   background: none; color: var(--text); text-align: left; cursor: pointer; transition: background var(--t-fast) var(--ease-out); }
 .bst-row:hover { background: var(--surface-2); }
@@ -65,7 +65,7 @@
 .bst-more { flex: none; margin: 6px 12px 12px; }
 
 /* the NPC's card: scrolls inside, the action stays at the bottom */
-.bst-detail { overflow: auto; scrollbar-width: thin; }
+.bst-detail { overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .bst-card { min-height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 0; }
 .bst-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 260px); gap: 18px; align-items: stretch; padding: 18px; border: 1px solid var(--border);
   border-radius: 16px; background: radial-gradient(90% 140% at 0% 0%, color-mix(in srgb, var(--rank) 20%, transparent), transparent 62%), var(--surface-2); }
@@ -215,7 +215,7 @@
 .bst-quest-roles { display: inline-flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; }
 .bst-quest-roles button { border: 0; background: none; padding: 5px 10px; border-radius: 7px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .bst-quest-roles button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
-.bst-quests { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; max-height: 380px; overflow-y: auto; scrollbar-width: thin; }
+.bst-quests { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; max-height: 380px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .bst-quests:empty { display: none; }
 .bst-quests li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 3px 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); transition: background .15s; }
 .bst-quests li:last-child { border-bottom: 0; } .bst-quests li:hover { background: var(--surface-2); }
@@ -245,6 +245,11 @@
 .bst-quests .mark-gold button.name { color: #f3c04f; }
 .bst-quests em { font-style: normal; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; }
 .bst-quests em.rep { background: rgba(111, 155, 255, .16); color: #9db8ff; } .bst-quests em.take { background: rgba(95, 211, 141, .14); color: var(--success); }
+.bst-quests em.gives { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.bst-quests em.takes, .bst-quests em.reward { background: rgba(95, 211, 141, .14); color: var(--success); }
+.bst-quests em.loot, .bst-quests em.need { background: rgba(199, 125, 255, .16); color: #d9a8ff; }
+.bst-quests em.kill { background: rgba(255, 107, 112, .16); color: var(--danger); }
+.bst-quests em.buy, .bst-quests em.step { background: rgba(111, 155, 255, .16); color: #9db8ff; }
 
 
 /* «Товары»: compact cards with level, price and who may use the item (Stock.tsx). The game's colours: kinah gold, Abyss points

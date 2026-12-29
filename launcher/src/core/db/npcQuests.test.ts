@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-import { filterNpcQuests, npcQuests } from "./npcQuests";
+import { filterNpcQuests, itemQuests, npcQuests } from "./npcQuests";
 import type { All } from "./npcPoints";
 
 const SCHEMA = readFileSync(join(__dirname, "..", "..", "..", "..", "core", "pulse_db", "schema.sql"), "utf8");
@@ -27,16 +27,32 @@ function sample(): All {
 describe("an NPC's quests", () => {
   it("lists what it gives and what it takes by level, with the zone, the mark, the rewards (no zero money, no items to choose) and the one who gives a taken quest", async () => {
     expect(await npcQuests(sample(), "1")).toEqual([
-      { id: "10", name: "Встреча", level: 25, zone: "Арэшурат", repeat: false, gives: true, takes: false, giver: "", mark: "blue",
+      { id: "10", name: "Встреча", level: 25, zone: "Арэшурат", repeat: false, tags: ["gives"], need: 0, choice: false, giver: "", mark: "blue",
         rewards: [{ kind: "exp", amount: 33500, icon: "icon_quest_xp_reward", name: "Опыт" }, { kind: "ap", amount: 80, icon: "icon_quest_ap01", name: "Очки Бездны" },
           { kind: "item", amount: 10, icon: "icon_item_crystal", name: "Осколок стигмы" }] },
-      { id: "30", name: "Туда и обратно", level: 40, zone: "", repeat: false, gives: true, takes: false, giver: "", mark: "pink", rewards: [] },
-      { id: "20", name: "Защитники", level: 46, zone: "Арэшурат", repeat: true, gives: false, takes: true, giver: "Энир", mark: "blue", rewards: [] },
+      { id: "30", name: "Туда и обратно", level: 40, zone: "", repeat: false, tags: ["gives"], need: 0, choice: false, giver: "", mark: "pink", rewards: [] },
+      { id: "20", name: "Защитники", level: 46, zone: "Арэшурат", repeat: true, tags: ["takes"], need: 0, choice: false, giver: "Энир", mark: "blue", rewards: [] },
     ]);
   });
 
   it("is empty for an NPC without quests", async () => {
     expect(await npcQuests(sample(), "3")).toEqual([]);
+  });
+
+  it("finds the quests that need the NPC on the way: by a step's full NPC list and by a guide's link", async () => {
+    const all = sample();
+    await all(`UPDATE quest SET steps = '[{"do":"kill","from":[],"more":5,"npcs":["3"]},{"do":"loot","item":141000001,"count":4,"from":[["3","Тихий"]],"more":0}]' WHERE id = 20`);
+    await all(`INSERT INTO quest_guide (quest_id, steps) VALUES (30, '[{"text":"Найдите Тихого.","links":[{"kind":"npcs","id":3,"name":"Тихий"},{"kind":"npcs","id":1,"name":"Вотан"}]}]')`);
+    expect((await npcQuests(all, "1")).find((q) => q.id === "30")?.tags).toEqual(["gives"]); // its giver is not also «по ходу»
+    expect((await npcQuests(all, "3")).map((q) => [q.id, q.tags])).toEqual([["30", ["step"]], ["20", ["loot", "kill"]]]);
+  });
+
+  it("lists the quests that need an item or give it, with the count wanted", async () => {
+    const all = sample();
+    await all(`UPDATE quest SET steps = '[{"do":"loot","item":141000001,"count":4,"from":[],"more":1,"npcs":[]}]' WHERE id = 20`);
+    expect((await itemQuests(all, 141000001)).map((q) => [q.id, q.tags, q.need])).toEqual([["10", ["reward"], 0], ["20", ["need"], 4]]);
+    expect(await itemQuests(all, 999)).toEqual([]);
+    expect((await itemQuests(all, 114100810)).map((q) => [q.id, q.choice])).toEqual([["10", true]]);
   });
 
   it("filters by the role and by a part of the name, ignoring case and «ё»", async () => {

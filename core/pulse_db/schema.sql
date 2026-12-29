@@ -59,7 +59,7 @@ CREATE TABLE npc_point (
   x REAL NOT NULL,               -- game coordinates, as the map's toImage takes them
   y REAL NOT NULL,
   z REAL NOT NULL DEFAULT 0,
-  source TEXT NOT NULL           -- map | client | bestiary
+  source TEXT NOT NULL           -- map | client | bestiary | own (data/own_points.json) | collected (data/collected_points_legacy.tsv)
 );
 CREATE INDEX npc_point_npc ON npc_point (npc_id);
 CREATE INDEX npc_point_map ON npc_point (map_id);

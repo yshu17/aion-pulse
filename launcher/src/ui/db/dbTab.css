@@ -1,7 +1,7 @@
 /* The «База данных» tab (variant A2): pills of the sections, the bar of filters, the list and the card. */
 .dbt { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 14px; } /* the window gives the side margins, as on the other tabs */
-.dbt-secs { display: flex; gap: 6px; flex-wrap: wrap; }
-.dbt-sec { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border);
+.dbt-secs { display: flex; gap: 4px; flex-wrap: wrap; }
+.dbt-sec { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
   transition: color .15s, border-color .15s, background .15s; }
 .dbt-sec em { font-style: normal; font-size: 11px; font-weight: 500; opacity: .8; }
@@ -14,7 +14,7 @@
 .dbt-list { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .dbt-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px 14px; border-bottom: 1px solid var(--border); }
 .dbt-count { color: var(--muted); font-size: 13px; } .dbt-count b { color: var(--text); font-size: 20px; margin-right: 4px; }
-.dbt-rows { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
+.dbt-rows { list-style: none; margin: 0; padding: 4px 0; overflow-x: hidden; overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .dbt-row { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; border-left: 3px solid transparent; }
 .dbt-row:hover { background: var(--surface-2); }
 .dbt-row.sel { background: var(--accent-subtle); border-left-color: var(--accent); }
@@ -33,7 +33,7 @@
 .dbt .g-unique { color: var(--grade-unique); } .dbt .g-epic { color: var(--grade-epic); } .dbt .g-mythic { color: var(--grade-mythic); }
 .dbt .g-finality { color: var(--grade-finality); } .dbt .g-junk { color: var(--muted); }
 
-.dbt-detail { container: dbt-detail / inline-size; min-height: 0; min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; overflow: auto; scrollbar-width: thin; }
+.dbt-detail { container: dbt-detail / inline-size; min-height: 0; min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 18px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 .dbt-card { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
 .item-card.in-db { position: static; flex: none; width: 392px; max-width: 100%; overflow: visible; }
 .item-card.in-db .ic-title { position: static; cursor: default; }
@@ -118,7 +118,7 @@
 .dbt-box h5 { display: flex; align-items: baseline; gap: 8px; } .dbt-box h5 em { font-style: normal; font-weight: 500; letter-spacing: 0; opacity: .8; }
 .dbt-absent { padding: 0 2px; }
 .dbt-drops { display: grid; gap: 7px; }
-.dbt-drops.open { max-height: 320px; overflow-y: auto; padding-right: 6px; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.dbt-drops.open { max-height: 320px; overflow-x: hidden; overflow-y: auto; padding-right: 6px; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .dbt-more-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
 .dbt-more-link:hover { text-decoration: underline; } .dbt-more-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .dbt-schema { margin: 0; }
@@ -152,7 +152,7 @@
    the right, each column scrolls on its own; a narrow card puts them one under the other */
 .dbt-main { flex: none; display: flex; flex-direction: column; gap: 12px; max-width: 100%; }
 .dbt-split { display: grid; grid-template-columns: minmax(0, 392px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; height: 100%; }
-.dbt-split > .dbt-main, .dbt-aside { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.dbt-split > .dbt-main, .dbt-aside { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
 .dbt-split > .dbt-main { padding-right: 2px; } .dbt-split .item-card.in-db { width: 100%; }
 .dbt-aside { display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
 @container dbt-detail (max-width: 700px) {
@@ -191,7 +191,7 @@
 .dbt-usedlist { flex: 1; }
 .dbt-profs.small { gap: 6px; } .dbt-profs.small .dbt-sec { height: 26px; padding: 0 10px; font-size: 12px; }
 .dbt-usedpanel .bst-search.small { max-width: none; }
-.dbt-usedlist { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; padding-right: 6px; }
+.dbt-usedlist { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; padding-right: 6px; }
 .dbt-lvl { position: sticky; top: 0; z-index: 1; padding: 6px 0 3px; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
 .dbt-urow { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; }
 .dbt-urow > .side-name { flex: 1; }
@@ -271,3 +271,6 @@
 .dbt-sim-t { min-width: 0; display: flex; flex-direction: column; }
 .dbt-sim-t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--g, var(--text)); }
 .dbt-sim-t small { color: var(--muted); font-size: 12px; }
+
+/* «Связан с заданием»: the same tabs as the NPC card; the chosen one has no gliding pill here */
+.dbt-qtabs button.on { background: var(--surface-2); border-color: var(--border-control); }

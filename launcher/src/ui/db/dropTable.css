@@ -18,7 +18,7 @@
 .drops-chips button { height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
 .drops-chips b { margin-left: 4px; color: var(--muted); font-weight: 600; }
 .drops-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-subtle); } .drops-chips button[aria-pressed="true"] b { color: var(--accent); }
-.drops-table { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; scrollbar-width: thin; }
+.drops-table { max-height: 420px; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; scrollbar-width: thin; }
 .drops-table.short { max-height: none; }
 .drops-row { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, .8fr) 58px; gap: 8px; align-items: center; min-height: 34px; padding: 3px 8px; border-bottom: 1px solid var(--border); }
 .drops-row:last-child { border-bottom: 0; }

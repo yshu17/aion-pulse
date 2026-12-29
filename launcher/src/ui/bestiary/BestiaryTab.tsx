@@ -9,7 +9,7 @@ import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, use
 import { dropsNote, filterDrops, overviewText, placeCounts, RARITY, SORTS, type Detail } from "../../core/bestiary/card";
 import { FACTIONS, statText } from "../../core/bestiary/labels";
 import type { Row } from "../../core/bestiary/store";
-import { filterNpcQuests, type NpcQuest, type QuestRole } from "../../core/db/npcQuests";
+import { type NpcQuest } from "../../core/db/npcQuests";
 import { GROUP_CHIPS, hpFrame, iconPath, LEVELS, levelRange, mainPlace, placeAt, rankTier, RANK_CHIPS, rarityClass, ROLE_CHIPS, roleLabel, rowSubtitle, statGroups } from "../../core/bestiary/view";
 import { toImage, type Zone } from "../../core/map/zones";
 import { iconUrl, mapNames } from "../data";
@@ -23,10 +23,8 @@ import { PickMenu } from "./PickMenu";
 import "./bestiary.css";
 import { RowsSkeleton } from "../Skeleton";
 import { SideBadge } from "../SideBadge";
-import { Icon } from "../Icon";
 import { Stock } from "./Stock";
-import { QuestIcon } from "../db/QuestIcon";
-import { shortAmount } from "../../core/db/questRewards";
+import { QuestList } from "../QuestList";
 
 const PAGE = 150; // rows per search; «Показать ещё» adds the next ones
 const TYPE_MS = 140; // the list searches this long after the last change: fast typing runs one search
@@ -218,7 +216,7 @@ const Card = memo(function Card({ client, detail, ask = null }: { client: Bestia
   const first: TabName = sells ? "stock" : !(detail.drops ?? []).length && worldCount ? "world" : "drops";
   const [tab, setTab] = useState<TabName>(first);
   useEffect(() => { if (ask?.view === "stock" && sells) setTab("stock"); }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  // «Задания»: the tab is there only for an NPC that gives or takes quests (as «Товары» only for a seller)
+  // «Связан с заданием»: the tab is there only for an NPC some quest needs (as «Товары» only for a seller)
   const [questList, setQuestList] = useState<{ npc: string; list: NpcQuest[] }>({ npc: "", list: [] });
   useEffect(() => {
     let alive = true;
@@ -296,14 +294,14 @@ const Card = memo(function Card({ client, detail, ask = null }: { client: Bestia
 
       <m.div className="bst-tabs" role="tablist" ref={bar} {...reveal(4)}>
         {pill && <m.span className="bst-glide" aria-hidden initial={false} animate={{ x: pill.x, width: pill.w }} transition={SPRING} />}
-        {([["drops", "Добыча", dropsCount], ...(worldCount ? [["world", "Мировой дроп", worldCount]] : []), ["places", "Локации", placesCount], ...(sells ? [["stock", "Товары", detail.stock.length]] : []), ...(quests.length ? [["quests", "Задания", quests.length]] : [])] as [TabName, string, number][]).map(([name, label, count]) => (
+        {([["drops", "Добыча", dropsCount], ...(worldCount ? [["world", "Мировой дроп", worldCount]] : []), ["places", "Локации", placesCount], ...(sells ? [["stock", "Товары", detail.stock.length]] : []), ...(quests.length ? [["quests", "Связан с заданием", quests.length]] : [])] as [TabName, string, number][]).map(([name, label, count]) => (
           <button key={name} role="tab" aria-selected={tab === name} className={tab === name ? "on" : ""} onClick={() => setTab(name)}>
             <span>{label}</span><i>{count}</i>
           </button>
         ))}
       </m.div>
       {tab === "places" ? <Places client={client} detail={detail} zone={zone} onZone={setZone} />
-        : tab === "quests" ? <Quests key={String(detail.id)} quests={quests} /> : tab === "stock" ? <Stock key={String(detail.id)} detail={detail} /> : <Goods key={tab} detail={detail} kind={tab} />}
+        : tab === "quests" ? <QuestList key={String(detail.id)} quests={quests} /> : tab === "stock" ? <Stock key={String(detail.id)} detail={detail} /> : <Goods key={tab} detail={detail} kind={tab} />}
 
       <m.div className="bst-foot" {...reveal(6)}>
         <span className="bst-note">{detail.kb_status === "loaded" ? "Данные базы знаний и файлы клиента" : "Данные клиента; профиля из базы знаний нет"}</span>
@@ -357,55 +355,6 @@ function Goods({ detail, kind }: { detail: Detail; kind: "drops" | "world" }) {
         ))}
       </ul>
       <p className="bst-note">{note}</p>
-    </div>
-  );
-}
-
-/** «Задания»: what the NPC gives and takes back, by level; a quest opens in «База данных → Задания». */
-function Quests({ quests }: { quests: NpcQuest[] }) {
-  const open = useOpenRef();
-  const [q, setQ] = useState("");
-  const [role, setRole] = useState<QuestRole>("all");
-  const gives = quests.filter((x) => x.gives).length;
-  const takes = quests.filter((x) => x.takes).length;
-  const shown = filterNpcQuests(quests, role, q);
-  const roles: [QuestRole, string, number][] = [["all", "Все", quests.length], ["gives", "Выдаёт", gives], ["takes", "Принимает", takes]];
-  return (
-    <div className="bst-panel" role="tabpanel">
-      <div className="bst-quest-tools">
-        <div className="bst-search small">
-          <IconSearch />
-          <input className="field" placeholder="Поиск по заданиям…" aria-label="Поиск по заданиям" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        {gives > 0 && takes > 0 && <div className="bst-quest-roles" role="group" aria-label="Роль NPC">
-          {roles.map(([id, label, count]) => <button key={id} type="button" aria-pressed={role === id} onClick={() => setRole(id)}>{label} {count}</button>)}
-        </div>}
-      </div>
-      <ul className="bst-quests">
-        {shown.map((x) => (
-          <li key={x.id} className={`mark-${x.mark}`}>
-            <QuestIcon mark={x.mark} size={24} />
-            <span className="main">
-              {open ? <button type="button" className="name" title="Открыть в «База данных → Задания»" onClick={() => open({ kind: "quest", id: x.id, name: x.name })}>{x.name}</button>
-                : <span className="name">{x.name}</span>}
-              <span className="sub">
-                <span>ур. <b className="lv">{x.level ? <CountUp value={x.level} /> : "—"}</b></span>
-                {x.zone && <span>{x.zone}</span>}
-                {x.repeat && <em className="rep">повтор.</em>}
-                {x.takes && <><em className="take">принимает</em>{x.giver && `выдаёт: ${x.giver}`}</>}
-              </span>
-            </span>
-            {x.rewards.length > 0 && <span className="bst-rws" aria-label="Награда">
-              {x.rewards.slice(0, 4).map((r, i) => (
-                <span key={i} className={`bst-rw bst-rw-${r.kind}`} title={`${r.name}: ${r.amount.toLocaleString("ru-RU")}`}>
-                  {r.icon ? <Icon name={r.icon} size={32} /> : <span className="icon blank" style={{ width: 32, height: 32 }} />}
-                  <i><CountUp value={r.amount} format={shortAmount} /></i>
-                </span>))}
-            </span>}
-          </li>
-        ))}
-      </ul>
-      {!shown.length && <p className="bst-note">Ничего не нашлось. Попробуй часть названия.</p>}
     </div>
   );
 }

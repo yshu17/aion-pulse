@@ -184,3 +184,20 @@ describe("the zones of the map join points closer than a reach of their own (use
     expect(spawnGroups([[0, 0], [100, 0]], 110, 110)).toHaveLength(1);
   });
 });
+
+describe("an NPC that walks", () => {
+  const small = Spawns.parse(JSON.stringify({
+    names: { "1": "Уракон", "2": "Уракон", "3": "Волк" }, monsters: ["3"],
+    zones: { z: [["1", 0, 0, 0], ["1", 20, 0, 0], ["2", 900, 0, 0], ["3", 0, 0, 0], ["3", 20, 0, 0]] },
+  }));
+
+  it("is counted as NPCs and routes, by its name", () => {
+    expect(small.walks("1", "z").map((r) => r.metres)).toEqual([20]);
+    expect(small.walkText("1", "z")).toBe("2 НПС · маршрут 20 м");
+  });
+
+  it("says nothing of a monster", () => {
+    expect(small.walks("3", "z")).toEqual([]);
+    expect(small.walkText("3", "z")).toBe("");
+  });
+});
