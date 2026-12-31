@@ -112,6 +112,19 @@ def _client_name(text) -> str:
     return "<" + name if name.startswith("Временно>") else name
 
 
+# The game writes materials, consumables, scrolls and food without this word; the sources keep it. Weapons and shields
+# named so are called that in the game.
+_ICE = re.compile(r"^(\[[^\]]*\] )?Заледеневш(?:ий|ая|ее|ие) +(\w)")
+_OWN_NAME = {"Оружие", "Щиты"}
+
+
+def plain_name(name: str, category: str | None) -> str:
+    """`name` of an item of `category` as the game writes it: without «Заледеневший», the next letter made a capital."""
+    if category in _OWN_NAME:
+        return name
+    return _ICE.sub(lambda m: (m[1] or "") + m[2].upper(), name)
+
+
 def _client_quality(path: Path | None) -> dict[str, str]:
     """The client's quality (the catalog's ``fields_json.quality``) by item id, lower case: the grade of an item without one."""
     if not path or not path.is_file():
@@ -527,6 +540,10 @@ def build(sources: Sources, out: Path) -> dict:
                 stones[item_id] = {"count": block.get("count"), "bonus": block.get("bonus", 0)}
     gear = gear_rows(sources.client_catalog, sources.client_raw, stones)
     fill_categories(items, gear["item"])  # the client's gear the old catalog never had: its category and type, for the sections
+    for row in items.values():
+        row["name"] = plain_name(row["name"], row["category"])
+    category = lambda item_id: items.get(_int(item_id), {}).get("category")
+    stock = [(*s[:3], name, name_key(name), *s[5:]) for s in stock for name in [plain_name(s[3], category(s[2]))]]
     dictionary = spec_dict([r["spec"].encode("utf-8") for _, r in sorted(items.items()) if r["spec"]])
     db.executemany(
         "INSERT INTO item (id, name, name_key, level, category, grade, kind, icon, drop_icon, catalog_ord, spec, dropped_by, desc_key) "
@@ -539,6 +556,7 @@ def build(sources: Sources, out: Path) -> dict:
                    "VALUES (?,?,?,?,?,?,?,?,?,?)", stock)
     quests = _quests(sources)
     recipes, parts = _recipes(sources)
+    recipes = [(r[0], name, name_key(name), *r[3:]) for r in recipes for name in [plain_name(r[1], category(r[3]))]]
     vendors = _vendors(sources)
     db.executemany("INSERT INTO quest (id, name, name_key, min_level, max_level, race, category, repeatable, giver, ender, rewards) "
                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)", quests)

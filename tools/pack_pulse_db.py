@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core.pulse_db.pack import make_pack, write_record  # noqa: E402
-from core.pulse_db.prices import put_prices, put_rates  # noqa: E402
+from core.pulse_db.prices import put_prices, put_rates, put_recipe_dp, put_site_goods  # noqa: E402
 from core.schedule.schedule_template import put_template  # noqa: E402
 
 
@@ -51,6 +51,12 @@ def main() -> int:
     rates = ROOT / "client_extract" / "items" / "vendor_prices.tsv"  # the merchants' own price rates, into both databases
     if rates.is_file() and put_rates(db, rates):
         print(f"npc_price_rate put into {db.name}")
+    morphs = ROOT / "client_extract" / ("legacy_catalog" if legacy else "fresh_catalog") / "raw" / "client_combine_recipe.xml"
+    if morphs.is_file() and put_recipe_dp(db, morphs):  # the craft calculator's divine power
+        print(f"recipe_dp put into {db.name}")
+    goods = ROOT / "data" / "site_goods.tsv"  # the merchants of Reshanta the Empire client has no lists of
+    if not legacy and goods.is_file() and put_site_goods(db, goods):
+        print(f"site_trade goods put into {db.name}")
     record_path = ROOT / "data" / record_name
     previous = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else None
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

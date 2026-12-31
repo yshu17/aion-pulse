@@ -127,3 +127,42 @@ def put_rates(db: Path, vendor_prices: Path) -> bool:
             connection.execute(create)
             connection.executemany("INSERT INTO npc_price_rate VALUES (?,?,?)", rows)
     return True
+
+
+def put_recipe_dp(db: Path, recipes_xml: Path) -> bool:
+    """Write ``recipe_dp`` (the divine power of the morphs) for the recipes a database has. True when it changed."""
+    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+    start = schema.index("CREATE TABLE recipe_dp")
+    create = schema[start:schema.index("\n);", start) + 3]
+    with closing(sqlite3.connect(db)) as connection:
+        known = {row[0] for row in connection.execute("SELECT id FROM recipe")}
+        found = {_int(node.findtext("id")): _int(node.findtext("require_dp")) for node in ET.parse(recipes_xml).getroot()}
+        rows = sorted((recipe, dp) for recipe, dp in found.items() if dp and recipe in known)
+        there = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recipe_dp'").fetchone()
+        if there and connection.execute("SELECT * FROM recipe_dp ORDER BY recipe_id").fetchall() == rows:
+            return False
+        with connection:
+            connection.execute("DROP TABLE IF EXISTS recipe_dp")
+            connection.execute(create)
+            connection.executemany("INSERT INTO recipe_dp VALUES (?,?)", rows)
+    return True
+
+
+def put_site_goods(db: Path, site_goods: Path) -> bool:
+    """Add the goods of the merchants the client gives no list of (``vendor_item.kind`` ``site_trade``), as legacy.aiondb.ru names them.
+
+    data/site_goods.tsv: the merchants of Reshanta (fortress quartermasters and base shops). True when the database changed.
+    """
+    with site_goods.open(encoding="utf-8", newline="") as stream:
+        listed = {(r["npc_id"], int(r["item_id"])) for r in csv.DictReader(stream, delimiter="\t")}
+    with closing(sqlite3.connect(db)) as connection:
+        items = {row[0] for row in connection.execute("SELECT id FROM item")}
+        npcs = {row[0] for row in connection.execute("SELECT id FROM npc")}
+        npcs -= {row[0] for row in connection.execute("SELECT DISTINCT npc_id FROM vendor_item WHERE kind <> 'site_trade'")}
+        there = set(connection.execute("SELECT npc_id, item_id FROM vendor_item WHERE kind = 'site_trade'").fetchall())
+        rows = sorted((npc, item) for npc, item in listed - there if npc in npcs and item in items)
+        if not rows:
+            return False
+        with connection:
+            connection.executemany("INSERT INTO vendor_item (npc_id, item_id, kind) VALUES (?,?,'site_trade')", rows)
+    return True

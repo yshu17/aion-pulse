@@ -22,6 +22,8 @@ import { ScheduleTab } from "./schedule/ScheduleTab";
 import { overlaySchedule } from "./schedule/overlaySchedule";
 import { useSchedule } from "./schedule/useSchedule";
 import { Toasts } from "./Toasts";
+import { Garland, Hat, SnowLayer, type SnowAmount } from "./newyear/NewYear";
+import { inSeason } from "../core/newyear/season";
 import { serverInfo } from "../core/settings/server";
 import { currentServer } from "./serverChoice";
 import { TopTabs } from "./TopTabs";
@@ -37,6 +39,7 @@ import { Boot, useBoot } from "./useBoot";
 import { useItems } from "./data";
 import { useWatch } from "./useWatch";
 
+const stillness = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false; // no snow then: a picture of it would only be in the way
 const MODES: [string, string][] = [["or", "Слово или предмет"], ["words", "Только слова"], ["items", "Только предметы"], ["and", "Слово и предмет"]];
 
 // the big screens come with their first opening: the chat, shown at the start, does not wait for the map's and the database's code;
@@ -47,6 +50,7 @@ const DbTab = lazy(() => import("./db/DbTab").then((m) => ({ default: memo(m.DbT
 const GearTab = lazy(() => import("./gear/GearTab").then((m) => ({ default: memo(m.GearTab) })));
 const DropListTab = lazy(() => import("./droplist/DropListTab").then((m) => ({ default: memo(m.DropListTab) })));
 const StigmaTab = lazy(() => import("./stigma/StigmaTab").then((m) => ({ default: memo(m.StigmaTab) })));
+const CraftTab = lazy(() => import("./craft/CraftTab").then((m) => ({ default: memo(m.CraftTab) })));
 
 /** One tab's place: all the opened tabs lie one on another, only the chosen one is seen (a hidden one keeps its size and scroll). */
 function Pane({ on, children }: { on: boolean; children: ReactNode }) {
@@ -226,14 +230,17 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
   const [found, reacted, missed] = watch.counters;
   const cfg = boot.config;
   useEffect(() => setSidePrefs({ vendors: cfg.side_vendors, map: cfg.side_map, full: cfg.side_full }), [cfg.side_vendors, cfg.side_map, cfg.side_full]);
+  const holiday = cfg.newyear && inSeason(new Date());
   const modeText = MODES.find(([value]) => value === cfg.search_mode)?.[1] ?? "слово или предмет";
   const since = watch.since ? new Date(watch.since) : null;
   const sinceText = since ? `с ${since.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })}, ${since.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "за всё время";
 
   return (
     <div className="window">
+      {holiday && cfg.newyear_garland && <Garland paused={settings} />}
+      {holiday && cfg.newyear_snow !== "off" && !overlay && !cfg.reduce_motion && !stillness && <SnowLayer amount={cfg.newyear_snow as SnowAmount} paused={settings} />}
       <header className="top">
-        <span className="brand">Pulse<i>+</i></span>
+        <span className="brand">Pulse<i>+</i>{holiday && cfg.newyear_hat && <Hat />}</span>
         <span className={`server-badge ${currentServer}`} title={`Сервер: ${serverInfo(currentServer).name} (меняется в настройках)`}>{serverInfo(currentServer).badge}</span>
         <button type="button" className="sys-ic back" disabled={!trail.length} aria-label="Назад"
           title={trail.length ? `Назад: ${tabLabel(trail[trail.length - 1])} (Alt+←)` : "Назад: некуда"} onClick={goBack}><PartIcon id="back" size={18} /></button>
@@ -360,6 +367,13 @@ function Screen({ boot, itemsProblem }: { boot: Boot; itemsProblem: string }) {
       ))}
       {alive("calc:Экипировка") && <Pane on={!blocked && tab === "calc:Экипировка"}><OpenRef.Provider value={openRef}><GearTab target={gearTarget} /></OpenRef.Provider></Pane>}
       {alive("calc:Стигмы") && <Pane on={!blocked && tab === "calc:Стигмы"}><OpenRef.Provider value={openRef}><StigmaTab /></OpenRef.Provider></Pane>}
+      {alive("calc:Крафт") && (
+        <Pane on={!blocked && tab === "calc:Крафт"}>
+          <OpenMap.Provider value={openMap}>
+            <OpenRef.Provider value={openRef}><CraftTab /></OpenRef.Provider>
+          </OpenMap.Provider>
+        </Pane>
+      )}
       {!blocked && !LIVE_TABS.includes(tab) && !tab.startsWith("db:") && <main key={tab} className="soon"><p>Раздел «{tabLabel(tab)}» будет следующим.</p></main>}
       </div>
       <AnimatePresence>{card && tab === "Чат" && <ItemCard key="item-card" card={card} onClose={closeCard} />}</AnimatePresence>

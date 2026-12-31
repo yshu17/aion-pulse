@@ -82,6 +82,7 @@ const PARTS: [string, string, string][] = [
   ["chat", "Чат", "история и хранение"],
   ["side", "Метки стороны", "Элийцы и Асмодиане"],
   ["game", "Игра", "папка игры и Chat.log"],
+  ["newyear", "Новогодняя тема", "видна с 15 декабря по 14 января"],
 ];
 
 function Part({ id, children }: { id: string; children: ReactNode }) {
@@ -324,6 +325,20 @@ export function SettingsPanel({ boot, onClose, onTrySound }: { boot: Boot; onClo
               {logState === "found" ? `Chat.log найден: ${boot.chatLog}` : logState === "missing"
                 ? `Не найден: ${boot.chatLog}. Проверь папку игры.` : logState === "checking" ? "Проверяю…" : "В браузере файлов нет: демо-чат"}
             </div>
+            </Part>
+            <Part id="newyear">
+            <Toggle on={cfg.newyear} label="Показывать" hint="украшения не мешают нажимать и замирают, когда впереди другое окно" onChange={(on) => save({ newyear: on })} />
+            {cfg.newyear && <>
+              <Toggle on={cfg.newyear_garland} label="Гирлянда" hint="по верхнему краю окна" onChange={(on) => save({ newyear_garland: on })} />
+              <Toggle on={cfg.newyear_hat} label="Шапочка" hint="на логотипе" onChange={(on) => save({ newyear_hat: on })} />
+              <div className="lbl"><span id="snow-amount">Снег</span></div>
+              <div className="segmented" role="radiogroup" aria-labelledby="snow-amount">
+                {[["off", "Нет"], ["low", "Мало"], ["mid", "Средне"], ["high", "Много"]].map(([value, label]) => (
+                  <button key={value} type="button" role="radio" aria-checked={cfg.newyear_snow === value} className={cfg.newyear_snow === value ? "on" : ""}
+                    onClick={() => save({ newyear_snow: value })}>{cfg.newyear_snow === value && <Glide group="seg-snow" />}<span>{label}</span></button>
+                ))}
+              </div>
+              <div className="hint">Сугроб внизу сдувается мышью или резким движением окна.</div></>}
             </Part>
             {shown.length === 0 && <div className="ribbon-empty"><b>Ничего не нашлось</b>Попробуй «звук», «Legacy» или «Chat.log»</div>}
           </div>

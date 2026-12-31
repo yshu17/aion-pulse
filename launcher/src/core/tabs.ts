@@ -8,6 +8,7 @@
  *   menuOf(id) -> string|null   the menu a screen lies in, null for a plain tab
  *   LIVE_TABS                   the screens that exist; the others say «будет следующей»
  *   ALPHA                       the tabs that are only tried out (DropList): an «alpha» mark, the data may be rough
+ *   BETA                        the screens that work but are still being checked (the craft calculator): a «beta» mark
  */
 
 export interface Section { id: string; label: string }
@@ -28,10 +29,12 @@ export const TOP: TopTab[][] = [
   ],
 ];
 
-export const LIVE_TABS = ["Чат", "Карта", "NPC", "Расписание", "DropList", "calc:Экипировка", "calc:Стигмы"];
+export const LIVE_TABS = ["Чат", "Карта", "NPC", "Расписание", "DropList", "calc:Экипировка", "calc:Стигмы", "calc:Крафт"];
 
 /** DropList (docs/concepts/droplist/DROPLIST-ALPHA.md): chances of an open emulator, not of the game. */
 export const ALPHA: ReadonlySet<string> = new Set(["DropList"]);
+
+export const BETA: ReadonlySet<string> = new Set(["calc:Крафт"]);
 
 const owner = (id: string): TopTab | undefined =>
   TOP.flat().find((tab) => tab.id === id || tab.menu?.some((g) => g.items.some((s) => s.id === id)));

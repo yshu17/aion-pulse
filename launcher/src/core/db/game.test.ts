@@ -86,6 +86,15 @@ describe("a recipe's lucky results and its scroll", () => {
     expect(extra.scroll).toMatchObject({ id: "152200078", name: "Рецепт: Древний меч", level: 33 });
   });
 
+  it("takes the numbered scroll of another name only when no recipe has that name", async () => {
+    const all = await filled();
+    await all("INSERT INTO item (id, name, name_key) VALUES (152205002, 'Рецепт: Осадное орудие', 'x'), (152205003, 'Рецепт: Щит', 'y'), (152205004, 'Рецепт: Маг. камень', 'k') RETURNING id");
+    await all("INSERT INTO recipe VALUES (155005002, 'Осадное орудие асмодиан', 'z', NULL, 1, 'convert', 1, 'pc_dark', NULL), (155005003, 'Шлем', 'ш', NULL, 1, 'armorsmith', 1, 'pc_dark', NULL), (155005004, 'Свиток', 'с', NULL, 1, 'alchemy', 1, 'pc_dark', NULL) RETURNING id");
+    expect((await recipeExtra(all, "155005004")).scroll).toBeNull();
+    expect((await recipeExtra(all, "155005002")).scroll?.id).toBe("152205002");
+    expect((await recipeExtra(all, "155005003")).scroll).toBeNull();
+  });
+
   it("takes the scroll of the recipe's side when the number does not match", async () => {
     const all = await filled();
     expect((await recipeExtra(all, "155005001")).scroll?.id).toBe("501");

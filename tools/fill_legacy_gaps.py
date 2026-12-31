@@ -10,6 +10,13 @@ What it writes into the Legacy base (Empire's data/pulse.db is only read):
   (the same id and the same name).
   Legacy's site names only the giver, and where both bases name one they agree on all 1630 quests.
 - item.kind: Empire's, where Legacy has none (where both have one they agree on all 8885 items).
+- item.name: the client's Russian strings are older than what the game and legacy.aiondb.ru show («Свиток ускорения» is
+  «Свиток ускорения III», «Улучшенный свиток огня» is «Свиток огня IV»). Where Legacy and Empire differ the site agrees with
+  Empire on 298 names of 303: those are data/site_names_legacy.tsv (id, name; from the saved pages). For an item the site
+  does not show, Empire's name when only the rank is written differently, or in the CHECKED groups when a word is common.
+  The card, the calculator's gear, the traders' goods and the recipe follow: a recipe finds its scroll by the name.
+- item.spec, catalog_ord: Empire's card for an item of the same name without one («Свиток перерождения III»): the lists show
+  only items with a card.
 - npc.description: Empire's, where Legacy has none and the NPC has the same name.
 - skill_damage.text (the skill's text with its numbers, core/pulse_db/skill_text.py): a hole of the site's text («с
   вероятностью %.») filled, and a text for a skill the site has none of when every number is known. The numbers come from
@@ -22,6 +29,7 @@ What it writes into the Legacy base (Empire's data/pulse.db is only read):
     nearest_label(labels, x, y) -> the name of the closest label within LABEL_REACH, or None
     fill(legacy, empire, labels_path, legacy_skills=None, empire_skills=None) -> counts of what changed
     read_skill_fields(path) -> {skill id: {client field: value}} of a client_skills.xml
+    numbered_name(legacy, empire) -> Empire's name when it differs from Legacy's only in how the rank is written, else None
     stone_slots(grade, optional) -> (manastone slots, of them optional) or None
     read_slot_bonus(catalog) -> {item id: the client's option_slot_bonus}
     gear_card(blocks, gear, item_type) -> the card's blocks in Empire's frame
@@ -38,6 +46,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 import sys
 from collections import defaultdict
@@ -47,10 +56,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 from build_bestiary_data import components, hull  # noqa: E402
-from core.pulse_db.build import pack_spec, unpack_spec  # noqa: E402
+from core.pulse_db.build import name_key, pack_spec, unpack_spec  # noqa: E402
+from core.pulse_db.catalog import is_test_item  # noqa: E402
 from core.pulse_db.collected_points import apply_collected  # noqa: E402
 from core.pulse_db.skill_text import legacy_text  # noqa: E402
 
+# The id groups (first three digits) where the Legacy site names every item it shows as Empire does: skill stones, recipe scrolls,
+# potions, scrolls, boosters, manastones, godstones
+CHECKED = {140, 152, 162, 164, 166, 167, 168}
+_RANK_WORD = re.compile(r"\b(?:улучшенн|элитн)(?:ый|ая|ое|ые) ", re.I)
+_RANK_TAIL = re.compile(r"(?: \([а-яё]+\)| [IVX]+)$")
 LABEL_REACH = 600.0  # game units: a label farther away does not name an area
 
 
@@ -228,9 +243,60 @@ def read_collected(path: Path) -> list[tuple[str, str, float, float]]:
     return [(name, map_id, float(x), float(y)) for name, map_id, x, y in rows]
 
 
+def numbered_name(legacy: str, empire: str) -> str | None:
+    def bare(name: str) -> str:
+        return name_key(_RANK_TAIL.sub("", _RANK_WORD.sub("", name, count=1)))
+    return empire if legacy != empire and re.search(r" [IVX]+$", empire) and bare(legacy) == bare(empire) else None
+
+
+def _words(name: str) -> set[str]:
+    return {w[:4] for w in re.findall(r"[а-яa-z]{4,}", name_key(name))}
+
+
+def item_names(db: sqlite3.Connection, site: dict[int, str]) -> int:
+    """Give the items the names the game shows everywhere they are written; returns the items changed."""
+    row = db.execute("SELECT value FROM main.meta WHERE key = 'spec_dict'").fetchone()
+    dictionary = row[0].encode() if row and isinstance(row[0], str) else bytes(row[0]) if row else b""
+    changed = 0
+    for item_id, old, empire, spec in db.execute("SELECT i.id, i.name, x.name, i.spec FROM main.item i JOIN e.item x ON x.id = i.id "
+                                                 "WHERE x.name <> i.name AND x.name <> ''").fetchall():
+        name = site.get(item_id) or numbered_name(old, empire)
+        if name is None and item_id // 1000000 in CHECKED and _words(old) & _words(empire):
+            name = empire
+        if name is None or name == old:
+            continue
+        changed += 1
+        card = unpack_spec(spec, dictionary)
+        if card and card.get("name"):
+            spec = pack_spec(json.dumps(card | {"name": name}, ensure_ascii=False, separators=(",", ":")), dictionary)
+        db.execute("UPDATE main.item SET name = ?, name_key = ?, spec = ? WHERE id = ?", (name, name_key(name), spec, item_id))
+        db.execute("UPDATE main.gear_item SET name = ?, name_key = ? WHERE id = ?", (name, name_key(name), item_id))
+        db.execute("UPDATE main.recipe SET name = ?, name_key = ? WHERE product = ? AND name = ?", (name, name_key(name), item_id, old))
+        db.execute("UPDATE main.npc_stock SET name = ?, name_key = ? WHERE item_id = ?", (name, name_key(name), str(item_id)))
+    return changed
+
+
+def item_cards(db: sqlite3.Connection) -> int:
+    """Empire's card for an item of the same name that Legacy has none for; such an item is not in the lists. Returns the cards added."""
+    dictionaries = []
+    for base in ("main", "e"):
+        row = db.execute(f"SELECT value FROM {base}.meta WHERE key = 'spec_dict'").fetchone()
+        if not row:
+            return 0
+        dictionaries.append(row[0].encode() if isinstance(row[0], str) else bytes(row[0]))
+    last = db.execute("SELECT coalesce(max(catalog_ord), -1) FROM main.item").fetchone()[0]
+    rows = [r for r in db.execute("SELECT i.id, i.name, x.spec, x.desc_key, x.category, x.kind, x.icon FROM main.item i JOIN e.item x ON x.id = i.id AND x.name = i.name "
+                                  "WHERE i.spec IS NULL AND x.spec IS NOT NULL AND x.catalog_ord IS NOT NULL ORDER BY i.id").fetchall() if not is_test_item(r[1])]
+    for step, (item_id, _name, spec, desc, category, kind, icon) in enumerate(rows, 1):
+        text = json.dumps(unpack_spec(spec, dictionaries[1]), ensure_ascii=False, separators=(",", ":"))
+        db.execute("UPDATE main.item SET spec = ?, desc_key = ?, catalog_ord = ?, category = coalesce(category, ?), kind = coalesce(kind, ?), icon = coalesce(icon, ?) WHERE id = ?",
+                   (pack_spec(text, dictionaries[0]), desc, last + step, category, kind, icon, item_id))
+    return len(rows)
+
+
 def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int, dict] | None = None,
          empire_skills: dict[int, dict] | None = None, slot_bonus: dict[int, int] | None = None,
-         item_types: dict[int, str] | None = None, collected: Path | None = None) -> dict[str, int]:
+         item_types: dict[int, str] | None = None, collected: Path | None = None, site_names: Path | None = None) -> dict[str, int]:
     db = sqlite3.connect(legacy)
     db.execute("ATTACH ? AS e", (str(empire),))
     stats: dict[str, int] = {}
@@ -250,6 +316,11 @@ def fill(legacy: Path, empire: Path, labels_path: Path, legacy_skills: dict[int,
     stats["item_kind"] = db.execute(
         "UPDATE item SET kind = (SELECT x.kind FROM e.item x WHERE x.id = item.id) WHERE kind IS NULL "
         "AND (SELECT x.kind FROM e.item x WHERE x.id = item.id) IS NOT NULL").rowcount
+    site = {}
+    if site_names is not None:
+        site = {int(i): name for i, name in (line.split("\t", 1) for line in site_names.read_text(encoding="utf-8").splitlines() if "\t" in line)}
+    stats["item_names"] = item_names(db, site)
+    stats["item_cards"] = item_cards(db)
     stats["npc_description"] = db.execute(
         "UPDATE npc SET description = (SELECT x.description FROM e.npc x WHERE x.id = npc.id) WHERE coalesce(description, '') = '' "
         "AND coalesce((SELECT x.description FROM e.npc x WHERE x.id = npc.id), '') <> '' AND name = (SELECT x.name FROM e.npc x WHERE x.id = npc.id)").rowcount
@@ -292,7 +363,7 @@ if __name__ == "__main__":
     types = read_item_types(catalog) if catalog.is_file() else None
     print(json.dumps(fill(ROOT / "data" / "pulse_legacy.db", ROOT / "data" / "pulse.db", ROOT / "data" / "maps" / "labels.tsv", *skills,
                           slot_bonus=bonus, item_types=types,
-                          collected=ROOT / "data" / "collected_points_legacy.tsv"),
+                          collected=ROOT / "data" / "collected_points_legacy.tsv", site_names=ROOT / "data" / "site_names_legacy.tsv"),
                      ensure_ascii=False))
     from refresh_quest_steps import refresh  # the NPCs have their names now
     print(refresh("legacy"))

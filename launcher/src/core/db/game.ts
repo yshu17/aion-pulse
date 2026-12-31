@@ -76,6 +76,11 @@ export async function recipe(all: All, id: string): Promise<Recipe | null> {
 export interface RecipeExtra { crit: ItemRef[]; scroll: (ItemRef & { level: number | null }) | null }
 
 const SCROLL_OFFSET = 2800000; // recipe 155000654 is taught by item 152200654
+/** Do two names share a word («Осадное орудие элийцев», «Рецепт: Осадное орудие»)? The numbers of a few scrolls belong to another recipe. */
+export const alike = (a: string, b: string): boolean => {
+  const words = (s: string) => s.replace(/^Рецепт: /, "").toLowerCase().match(/[а-яёa-z]{4,}/g) ?? [], own = new Set(words(a).map((w) => w.slice(0, 5)));
+  return words(b).some((w) => own.has(w.slice(0, 5)));
+};
 const SIDE_FACTION: Record<string, string> = { pc_light: "Элийцы", pc_dark: "Асмодиане" };
 
 /** What a lucky craft makes instead, named, and the scroll that teaches the recipe: by its number, else by its name (of two, the one the recipe's side sells). */
@@ -86,6 +91,8 @@ export async function recipeExtra(all: All, id: string): Promise<RecipeExtra> {
   const items = await itemsById(all, combo);
   const name = `Рецепт: ${row.name}`;
   const named = await all("SELECT id, name, grade, icon, level FROM item WHERE name = ? ORDER BY id", [name]);
+  if (!named.length) named.push(...(await all("SELECT id, name, grade, icon, level FROM item WHERE id = ? AND name LIKE 'Рецепт: %' "
+    + "AND NOT EXISTS (SELECT 1 FROM recipe r WHERE 'Рецепт: ' || r.name = item.name)", [Number(id) - SCROLL_OFFSET])).filter((i) => alike(String(row.name), String(i.name))));
   let found = named.find((i) => Number(i.id) === Number(id) - SCROLL_OFFSET) ?? (named.length === 1 ? named[0] : undefined);
   if (!found && named.length && SIDE_FACTION[row.race]) {
     const [sold] = await all("SELECT v.item_id FROM vendor_item v JOIN npc n ON n.id = v.npc_id WHERE n.faction = ? AND v.item_id IN (SELECT value FROM json_each(?)) LIMIT 1",

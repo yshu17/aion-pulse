@@ -50,3 +50,11 @@ def test_a_whole_text_from_the_own_client_names_the_stat_as_the_legacy_site_does
 def test_damage_is_never_taken_from_the_client():
     tpl = "Наносит [%e1.SpellATK_Instant.FixDamage] ед. урона."
     assert legacy_text(tpl, None, {"effect1_type": "SpellATK_Instant", "effect1_reserved2": "614"}, None, None, None)[1] is False
+
+
+def test_a_duration_the_site_prints_is_not_written_again_before_the_next_name():
+    tpl = "Обездвиживает цель на [%e1.Root.RemainTime] [%e2.StatDown.StatName] -[%e2.StatDown.Value]%%."
+    fields = {"effect1_type": "Root", "effect1_remain2": "30000"}
+    site = "Обездвиживает цель на 30 сек. Защита от стихий -100%."
+    assert legacy_text(tpl, site, fields, None, None, None) == (site, True)
+    assert legacy_text(tpl, "Обездвиживает цель на Защита от стихий -100%.", fields, None, None, None)[0] == site

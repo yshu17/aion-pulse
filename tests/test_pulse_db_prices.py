@@ -52,3 +52,38 @@ def test_puts_the_merchants_own_price_rates_into_a_database(tmp_path):
     with closing(sqlite3.connect(db)) as connection:
         assert connection.execute("SELECT * FROM npc_price_rate ORDER BY npc_id").fetchall() == [("7", 2, 60000), ("8", 2, 1500)]
     assert put_rates(db, tsv) is False
+
+
+def test_puts_the_divine_power_of_morph_recipes_into_a_database(tmp_path):
+    from core.pulse_db.prices import put_recipe_dp
+    xml = tmp_path / "client_combine_recipe.xml"
+    xml.write_text("""<?xml version="1.0" encoding="utf-16"?><client_combine_recipes>
+<client_combine_recipe><id>5</id><name>a</name><require_dp>200</require_dp></client_combine_recipe>
+<client_combine_recipe><id>6</id><name>b</name></client_combine_recipe>
+<client_combine_recipe><id>7</id><require_dp>4000</require_dp></client_combine_recipe></client_combine_recipes>""", encoding="utf-16")
+    db = tmp_path / "pulse.db"
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute("CREATE TABLE recipe (id INTEGER PRIMARY KEY)")
+        connection.execute("INSERT INTO recipe VALUES (5), (6)")
+    assert put_recipe_dp(db, xml) is True
+    with closing(sqlite3.connect(db)) as connection:
+        assert connection.execute("SELECT * FROM recipe_dp").fetchall() == [(5, 200)]  # only the recipes the database has
+    assert put_recipe_dp(db, xml) is False
+
+
+def test_gives_a_merchant_without_a_list_the_goods_the_site_names(tmp_path):
+    from core.pulse_db.prices import put_site_goods
+    tsv = tmp_path / "site_goods.tsv"
+    tsv.write_text("npc_id\titem_id\n7\t2\n7\t99\n8\t2\n9\t2\n", encoding="utf-8")
+    db = tmp_path / "pulse.db"
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute("CREATE TABLE item (id INTEGER PRIMARY KEY)")
+        connection.execute("CREATE TABLE npc (id TEXT PRIMARY KEY)")
+        connection.execute("CREATE TABLE vendor_item (npc_id TEXT, item_id INTEGER, kind TEXT)")
+        connection.execute("INSERT INTO item VALUES (2), (3)")
+        connection.execute("INSERT INTO npc VALUES ('7'), ('8')")
+        connection.execute("INSERT INTO vendor_item VALUES ('8', 3, 'trade_info')")
+    assert put_site_goods(db, tsv) is True
+    with closing(sqlite3.connect(db)) as connection:  # 8 has the client's own list, 9 and item 99 are not in the database
+        assert connection.execute("SELECT * FROM vendor_item ORDER BY npc_id").fetchall() == [("7", 2, "site_trade"), ("8", 3, "trade_info")]
+    assert put_site_goods(db, tsv) is False

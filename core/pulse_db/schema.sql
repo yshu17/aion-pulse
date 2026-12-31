@@ -164,7 +164,7 @@ CREATE TABLE vendor_item (
   npc_id TEXT NOT NULL,
   item_id INTEGER NOT NULL,
   kind TEXT NOT NULL             -- trade_info | abyss_trade_info | extra_currency_trade_info | trade_in_trade_info | coupon_trade_info
-                                 -- | site_trade (Legacy: a shop of legacy.aiondb.ru the client has no list of)
+                                 -- | site_trade (a shop of legacy.aiondb.ru the client has no list of)
 );
 CREATE INDEX vendor_item_npc ON vendor_item (npc_id);
 CREATE INDEX vendor_item_item ON vendor_item (item_id);
@@ -194,6 +194,13 @@ CREATE TABLE npc_price_rate (
   item_id INTEGER NOT NULL,
   rate INTEGER NOT NULL,
   PRIMARY KEY (npc_id, item_id)
+);
+
+-- the divine power a morph («Обработка») takes: client_combine_recipe require_dp, only the recipes that take some
+-- (an addition to schema 9, a database may lack it)
+CREATE TABLE recipe_dp (
+  recipe_id INTEGER PRIMARY KEY,
+  dp INTEGER NOT NULL
 );
 
 -- stage 5 (map:45): the client's catalog export (client_extract/fresh_catalog/catalog.sqlite, core/pulse_db/catalog.py)

@@ -3,7 +3,8 @@
 import sqlite3
 from pathlib import Path
 
-from tools.fill_legacy_gaps import area_rows, fill, gear_card, nearest_label
+from core.pulse_db.build import pack_spec, unpack_spec
+from tools.fill_legacy_gaps import area_rows, fill, gear_card, nearest_label, numbered_name
 
 SCHEMA = (Path(__file__).resolve().parents[1] / "core" / "pulse_db" / "schema.sql").read_text(encoding="utf-8")
 
@@ -163,3 +164,80 @@ def test_gear_card_stone_level_rank_and_what_it_leaves_out():
     ring = [{"kind": "pairs", "rows": [["Тип", "Кольцо"]]}, {"kind": "hr"}, {"kind": "grid", "pairs": [], "dim": False}]
     plain = gear_card(ring, {"level": 30, "basic": {}, "stones": None, "stones_bonus": None, "enchant": 0}, None)
     assert plain == ring  # no rank known, no hits, no stones: nothing to add
+
+
+def test_numbered_name_takes_only_the_rank_from_empire():
+    assert numbered_name("Свиток ускорения", "Свиток ускорения III") == "Свиток ускорения III"
+    assert numbered_name("Улучшенный свиток огня", "Свиток огня IV") == "Свиток огня IV"
+    assert numbered_name("Элитный свиток огня", "Свиток огня V") == "Свиток огня V"
+    assert numbered_name("[Ивент] Улучшенный свиток ф. крит. удара", "[Ивент] Свиток ф. крит. удара III") == "[Ивент] Свиток ф. крит. удара III"
+    assert numbered_name("Рецепт: Улучшенное зелье жизни (умелец)", "Рецепт: Зелье жизни V") == "Рецепт: Зелье жизни V"
+    # another wording, a place, nothing to add: Legacy's own name stays
+    assert numbered_name("Свиток увеличения атаки оружием I", "Свиток физической атаки I") is None
+    assert numbered_name("Свиток телепорта в Бертрон", "Свиток телепорта в крепость Бертрон") is None
+    assert numbered_name("Свиток ускорения III", "Свиток ускорения III") is None
+
+
+def test_fill_numbers_scrolls_potions_and_their_recipes(tmp_path):
+    legacy, empire = tmp_path / "legacy.db", tmp_path / "empire.db"
+    _base(legacy, """
+        INSERT INTO item (id, name, name_key) VALUES (164000076, 'Свиток ускорения', 'свиток ускорения'), (152201235, 'Рецепт: Свиток ускорения (умелец)', 'x'),
+          (140000001, 'Исцеляющий свет', 'исцеляющий свет');
+        INSERT INTO recipe (id, name, name_key, product) VALUES (155001235, 'Свиток ускорения', 'свиток ускорения', 164000076);
+    """)
+    _base(empire, """
+        INSERT INTO item (id, name, name_key) VALUES (164000076, 'Свиток ускорения III', 'свиток ускорения iii'), (152201235, 'Рецепт: Свиток ускорения III', 'y'),
+          (140000001, 'Исцеляющий свет II', 'исцеляющий свет ii');
+    """)
+    db = sqlite3.connect(legacy)
+    db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('spec_dict', ?)", (b"dict",))
+    db.execute("UPDATE item SET spec = ? WHERE id = 164000076", (pack_spec('{"name": "Свиток ускорения", "blocks": []}', b"dict"),))
+    db.commit()
+    db.close()
+    labels = tmp_path / "labels.tsv"
+    labels.write_text("", encoding="utf-8")
+    assert fill(legacy, empire, labels)["item_names"] == 3
+    db = sqlite3.connect(legacy)
+    assert db.execute("SELECT name, name_key FROM item ORDER BY id").fetchall() == [
+        ("Исцеляющий свет II", "исцеляющий свет ii"), ("Рецепт: Свиток ускорения III", "рецепт: свиток ускорения iii"), ("Свиток ускорения III", "свиток ускорения iii")]
+    assert db.execute("SELECT name, name_key FROM recipe").fetchall() == [("Свиток ускорения III", "свиток ускорения iii")]
+    assert unpack_spec(db.execute("SELECT spec FROM item WHERE id = 164000076").fetchone()[0], b"dict") == {"name": "Свиток ускорения III", "blocks": []}
+    db.close()
+    assert fill(legacy, empire, labels)["item_names"] == 0  # a second run changes nothing
+
+
+def test_fill_takes_the_sites_names_and_empires_missing_cards(tmp_path):
+    legacy, empire = tmp_path / "legacy.db", tmp_path / "empire.db"
+    _base(legacy, """
+        INSERT INTO item (id, name, name_key, level, catalog_ord) VALUES (120000908, 'Серьга Менекика', 'серьга менекика', 45, 7), (164000134, 'Свиток перерождения', 'x', 30, NULL),
+          (182200007, 'Флейта Дамину', 'флейта дамину', 1, NULL), (164000086, 'Свиток телепорта в Бертрон', 'y', 10, NULL);
+        INSERT INTO gear_item (id, name, name_key, icon, grade, level, slot, grp, races, classes, basic, bonus, enchant)
+          VALUES (120000908, 'Серьга Менекика', 'серьга менекика', '', 'rare', 45, 'ear', 'ear', '', '[]', '{}', '[]', 1);
+        INSERT OR REPLACE INTO meta (key, value) VALUES ('spec_dict', 'legacy');
+    """)
+    _base(empire, """
+        INSERT INTO item (id, name, name_key, level, category, kind, catalog_ord, desc_key) VALUES (120000908, 'Серьга Менекик', 'a', 45, NULL, NULL, 1, NULL),
+          (164000134, 'Свиток перерождения III', 'b', 30, 'Прочее', 'Магич. предметы', 2, 'скор. магии'), (182200007, 'Пузырек Френоса', 'c', 1, 'Прочее', NULL, 3, NULL),
+          (164000086, 'Свиток телепорта в крепость Бертрон', 'd', 10, NULL, NULL, NULL, NULL);
+        INSERT OR REPLACE INTO meta (key, value) VALUES ('spec_dict', 'empire');
+    """)
+    db = sqlite3.connect(empire)
+    for item_id, name in ((164000134, "Свиток перерождения III"), (182200007, "Пузырек Френоса")):
+        db.execute("UPDATE item SET spec = ? WHERE id = ?", (pack_spec('{"name": "%s", "blocks": []}' % name, b"empire"), item_id))
+    db.commit()
+    db.close()
+    labels, site = tmp_path / "labels.tsv", tmp_path / "site.tsv"
+    labels.write_text("", encoding="utf-8")
+    site.write_text("120000908\tСерьга Менекик\n", encoding="utf-8")
+    stats = fill(legacy, empire, labels, site_names=site)
+    assert (stats["item_names"], stats["item_cards"]) == (3, 1)
+    db = sqlite3.connect(legacy)
+    assert dict(db.execute("SELECT id, name FROM item")) == {120000908: "Серьга Менекик", 164000134: "Свиток перерождения III", 182200007: "Флейта Дамину",
+                                                              164000086: "Свиток телепорта в крепость Бертрон"}
+    assert db.execute("SELECT name FROM gear_item").fetchone() == ("Серьга Менекик",)
+    ord_, category, desc, spec = db.execute("SELECT catalog_ord, category, desc_key, spec FROM item WHERE id = 164000134").fetchone()
+    assert (ord_, category, desc, unpack_spec(spec, b"legacy")["name"]) == (8, "Прочее", "скор. магии", "Свиток перерождения III")
+    assert db.execute("SELECT spec, catalog_ord FROM item WHERE id = 182200007").fetchone() == (None, None)  # another thing in Empire
+    db.close()
+    again = fill(legacy, empire, labels, site_names=site)
+    assert (again["item_names"], again["item_cards"]) == (0, 0)

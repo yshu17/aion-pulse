@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ALPHA, LIVE_TABS, TOP, menuOf, tabLabel } from "./tabs";
+import { ALPHA, BETA, LIVE_TABS, TOP, menuOf, tabLabel } from "./tabs";
 
 describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
   it("are two groups: places and two menus (the guides tab was removed 09.12); NPC is a tab of its own beside the map", () => {
@@ -8,6 +8,11 @@ describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
       ["Чат", "Карта", "NPC", "Расписание", "DropList"],
       ["Калькуляторы", "База данных"],
     ]);
+  });
+
+  it("mark the craft calculator as beta, a screen that exists", () => {
+    expect([...BETA]).toEqual(["calc:Крафт"]);
+    expect([...BETA].every((id) => LIVE_TABS.includes(id))).toBe(true);
   });
 
   it("put the calculators and the database's ten sections in menus, sections under their headings", () => {
@@ -36,7 +41,7 @@ describe("the top tabs (docs/concepts/top-tabs, variant 2)", () => {
   });
 
   it("have screens only for the chat, the map, the NPCs and the schedule", () => {
-    expect(LIVE_TABS).toEqual(["Чат", "Карта", "NPC", "Расписание", "DropList", "calc:Экипировка", "calc:Стигмы"]);
+    expect(LIVE_TABS).toEqual(["Чат", "Карта", "NPC", "Расписание", "DropList", "calc:Экипировка", "calc:Стигмы", "calc:Крафт"]);
     expect([...ALPHA]).toEqual(["DropList"]);
   });
 });

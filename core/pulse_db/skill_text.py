@@ -128,6 +128,9 @@ def legacy_text(template: str, site: str | None, fields: dict, empire_template: 
         for i, name in enumerate(names, 1):
             if found.group(i).strip():
                 continue
+            # two placeholders with only a space between: the text of both is in the second («30 сек. Защита …»)
+            if name.endswith(("RemainTime", "CheckTime")) and re.match(r"\s*\d[\d.,]* ?(?:сек|мин|м|ч)\b", flat[found.end(i):]):
+                continue
             fill = other(name)
             if not fill:
                 whole = False
@@ -136,6 +139,8 @@ def legacy_text(template: str, site: str | None, fields: dict, empire_template: 
             # «вероятностью %» -> «вероятностью 20%»: the hole sits after the space the site kept
             out.append(fill if found.start(i) == 0 or flat[found.start(i) - 1] == " " else " " + fill)
             at = found.end(i)
+            if flat[at:at + 1].isalpha():
+                out.append(" ")  # the next placeholder's word follows at once
         out.append(flat[at:])
         return "".join(out), whole
 

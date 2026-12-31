@@ -70,12 +70,17 @@ export const DEFAULTS = {
   side_full: false,
   // the launcher only: the «Чат» tab on Aion Legacy (off by default there, core/settings/server.ts chatOn)
   chat_legacy: false,
+  // the launcher only: the New Year theme (core/newyear), shown from 15 December to 14 January; the snow: off, low, mid, high
+  newyear: true,
+  newyear_garland: true,
+  newyear_hat: true,
+  newyear_snow: "mid",
   // the launcher only: the developer setting «плавность появления» (after the placeholders); on for everyone
 };
 
 export type Config = typeof DEFAULTS;
 /** Fields Pulse (Python) does not have: the comparisons with Pulse leave them out. */
-export const LAUNCHER_ONLY = ["notify_sound_path", "sound_loop", "map_deco", "server", "side_vendors", "side_map", "side_full", "chat_legacy"] as const;
+export const LAUNCHER_ONLY = ["notify_sound_path", "sound_loop", "map_deco", "server", "side_vendors", "side_map", "side_full", "chat_legacy", "newyear", "newyear_garland", "newyear_hat", "newyear_snow"] as const;
 export type ConfigAction = "write_defaults" | "backup_and_write" | null;
 
 export interface ReadResult {

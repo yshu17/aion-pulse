@@ -446,7 +446,7 @@ mark { background: rgba(255, 140, 26, .25); color: inherit; border-radius: 3px; 
 }
 /* 1080p at 150-175 % is 1100-1280 CSS px: the opened section's name leaves the tab (its menu still shows it) */
 @media (max-width: 1280px) {
-  .top .tab-sub { display: none; }
+  .top .tab-sub, .top .menu-tab .beta { display: none; }
 }
 /* the least window (1000 px, 1080p at 190 %+): tighter tabs so the whole head stays on screen */
 @media (max-width: 1060px) {
